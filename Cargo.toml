@@ -1,6 +1,6 @@
 [package]
 name = "tems-crypt"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 authors = ["Philippe TEMESI <philippe@tems.be>"]
 repository = "https://www.tems.be"
@@ -19,6 +19,10 @@ sha2 = "0.10"
 rand = "0.8"
 rsa = "0.9"
 pbkdf2 = { version = "0.12", default-features = false, features = ["simple"] }
+
+# Post-quantum cryptography
+pqcrypto-kyber = "0.7"
+pqcrypto-traits = "0.3"
 
 # Compression
 zstd = "0.13"

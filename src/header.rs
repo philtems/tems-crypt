@@ -1,7 +1,7 @@
 use crate::error::{Result, Error};
 use chrono::{DateTime, Utc};
 use std::fs::File;
-use std::io::{Read, Write, Seek, SeekFrom};
+use std::io::{Read, Write, Seek};
 use std::path::Path;
 use zeroize::Zeroize;
 

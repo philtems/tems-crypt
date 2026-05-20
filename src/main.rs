@@ -10,11 +10,11 @@ mod hashing;
 mod key;
 mod header;
 mod error;
+mod pqc;
 
 use error::Result;
-use header::FileHeader;
 
-const VERSION: &str = "1.0.0";
+const VERSION: &str = "1.1.0";
 const AUTHOR: &str = "Philippe TEMESI";
 const WEBSITE: &str = "https://www.tems.be";
 const YEAR: &str = "2026";
@@ -82,82 +82,86 @@ ENCRYPT:
     OPTIONS:
         -i, --input <path>           Input file or directory (required)
         -o, --output <path>          Output file or directory (required)
-        -p, --password <pass>         Password (not recommended)
+        -p, --password <pass>        Password (not recommended)
         --ask-password                Prompt for password
-        --password-file <file>         File containing password
-        --password-env <var>           Environment variable with password
-        --key-file <file>              Key file
-        --key-stdin                     Read key from stdin
-        -s, --symmetric <algo>         Algorithm: aes-256-gcm, chacha20 (default: aes-256-gcm)
-        -a, --asymmetric <algo>        Algorithm: x25519, ed25519
-        --recipient <file>              Recipient's public key
-        -c, --compression <algo>        Algorithm: gz, zstd, xz, none (default: none)
-        --compress-level <n>            Compression level (1-19, default: 6)
-        --kdf <algo>                    KDF algorithm: argon2, pbkdf2 (default: argon2)
-        --kdf-params <params>           KDF parameters (e.g., "m=19456,t=2,p=1")
-        --integrity <algo>              Integrity algorithm: blake3, sha3 (default: blake3)
-        --preserve-mode                  Preserve file permissions
-        --preserve-timestamps            Preserve timestamps
-        --remove-original                 Delete original file(s) after successful encryption
-        --include-hidden                  Include hidden files (dot files) when recursing
-        --progress                        Show progress
-        -r, --recursive                   Process directories recursively
-        -h, --help                         Show this help
+        --password-file <file>       File containing password
+        --password-env <var>         Environment variable with password
+        --key-file <file>            Key file
+        --key-stdin                  Read key from stdin
+        -s, --symmetric <algo>       Algorithm: aes-256-gcm, chacha20 (default: aes-256-gcm)
+        -a, --asymmetric <algo>      Algorithm: x25519, ed25519
+        --recipient <file>           Recipient's public key
+        --kyber-hybrid               Use Kyber-768 hybrid encryption (post-quantum)
+        --recipient-kyber <file>     Recipient's Kyber public key for hybrid encryption
+        -c, --compression <algo>     Algorithm: gz, zstd, xz, none (default: none)
+        --compress-level <n>         Compression level (1-19, default: 6)
+        --kdf <algo>                 KDF algorithm: argon2, pbkdf2 (default: argon2)
+        --kdf-params <params>        KDF parameters (e.g., "m=19456,t=2,p=1")
+        --integrity <algo>           Integrity algorithm: blake3, sha3 (default: blake3)
+        --preserve-mode              Preserve file permissions
+        --preserve-timestamps        Preserve timestamps
+        --remove-original            Delete original file(s) after successful encryption
+        --include-hidden             Include hidden files (dot files) when recursing
+        --progress                   Show progress
+        -r, --recursive              Process directories recursively
+        -h, --help                   Show this help
 
 DECRYPT:
     tems-crypt decrypt -i <file.tcrypt> -o <output> [OPTIONS]
 
     OPTIONS:
-        -i, --input <path>            Input .tcrypt file or directory (required)
-        -o, --output <path>            Output file or directory (required)
-        -p, --password <pass>          Password
-        --ask-password                  Prompt for password
-        --password-file <file>           File containing password
-        --password-env <var>             Environment variable with password
-        --key-file <file>                Key file
-        --key-stdin                       Read key from stdin
-        --private-key <file>              Private key for asymmetric
-        --no-decompress                    Do not automatically decompress
-        --verify-integrity                 Verify integrity
-        --restore-mode                      Restore file permissions
-        --restore-timestamps                 Restore timestamps
-        --remove-encrypted                    Delete encrypted file(s) after successful decryption
-        --progress                              Show progress
-        --no-clobber                             Do not overwrite existing files
-        -h, --help                                 Show this help
+        -i, --input <path>           Input .tcrypt file or directory (required)
+        -o, --output <path>          Output file or directory (required)
+        -p, --password <pass>        Password
+        --ask-password               Prompt for password
+        --password-file <file>       File containing password
+        --password-env <var>         Environment variable with password
+        --key-file <file>            Key file
+        --key-stdin                  Read key from stdin
+        --private-key <file>         Private key for asymmetric
+        --kyber-hybrid               Use Kyber-768 hybrid decryption (post-quantum)
+        --private-kyber <file>       Private Kyber key for hybrid decryption
+        --no-decompress              Do not automatically decompress
+        --verify-integrity           Verify integrity
+        --restore-mode               Restore file permissions
+        --restore-timestamps         Restore timestamps
+        --remove-encrypted           Delete encrypted file(s) after successful decryption
+        --progress                   Show progress
+        --no-clobber                 Do not overwrite existing files
+        -h, --help                   Show this help
 
 HASH:
     tems-crypt hash -i <file> [OPTIONS]
 
     OPTIONS:
-        -i, --input <file>            File to hash (or - for stdin)
-        --stdin                         Read from stdin
-        -a, --algorithm <algo>          Algorithm: blake3, sha256, sha3-256, sha3-512, xxh3
-        --algorithms <list>              Comma-separated list of algorithms
-        --output <file>                   Output file
-        --format <format>                 Format: hex, base64, raw, json (default: hex)
-        --salt <salt>                      Salt for hashing
-        --salt-file <file>                  File containing salt
-        --iterations <n>                     Number of iterations (for PBKDF2)
-        --check <hash>                        Verify hash
-        --include-hidden                       Include hidden files when recursing
-        -r, --recursive                         Hash recursively
-        -h, --help                                Show this help
+        -i, --input <file>           File to hash (or - for stdin)
+        --stdin                      Read from stdin
+        -a, --algorithm <algo>       Algorithm: blake3, sha256, sha3-256, sha3-512, xxh3
+        --algorithms <list>          Comma-separated list of algorithms
+        --output <file>              Output file
+        --format <format>            Format: hex, base64, raw, json (default: hex)
+        --salt <salt>                Salt for hashing
+        --salt-file <file>           File containing salt
+        --iterations <n>             Number of iterations (for PBKDF2)
+        --check <hash>               Verify hash
+        --include-hidden             Include hidden files when recursing
+        -r, --recursive              Hash recursively
+        -h, --help                   Show this help
 
 KEY:
     tems-crypt key generate [OPTIONS]
 
     OPTIONS:
-        --type <type>                    Type: aes-128, aes-256, chacha20, x25519, ed25519, rsa-2048, rsa-4096
-        --output <file>                    Output file (private key)
-        --public <file>                      Public key file (for asymmetric)
-        --format <format>                     Format: raw, pem, hex, base64 (default: raw)
-        --seed-from-password <phrase>         Generate from seed phrase
-        --encrypt                               Protect with password
-        --ask-password                            Prompt for password
-        --no-encrypt                               Do not protect
-        --permissions <mode>                        File permissions (e.g., 600)
-        -h, --help                                     Show this help
+        --type <type>                Type: aes-128, aes-256, chacha20, x25519, ed25519, rsa-2048, rsa-4096, kyber-768
+        --output <file>              Output file (private key)
+        --public <file>              Public key file (for asymmetric)
+        --format <format>            Format: raw, pem, hex, base64 (default: raw)
+        --seed-from-password <phrase> Generate from seed phrase
+        --encrypt                    Protect with password
+        --ask-password               Prompt for password
+        --no-encrypt                 Do not protect
+        --permissions <mode>         File permissions (e.g., 600)
+        -h, --help                   Show this help
 
     tems-crypt key info --key-file <file>
 
@@ -187,8 +191,15 @@ EXAMPLES:
     # Encrypt with compression
     tems-crypt encrypt -i largefile.dat -o large.tcrypt --compression zstd --ask-password
     
+    # Hybrid encryption with Kyber (post-quantum)
+    tems-crypt key generate --type kyber-768 --output kyber-secret.pem --public kyber-public.pem --format pem
+    tems-crypt encrypt -i secret.txt -o secret.tcrypt --kyber-hybrid --recipient-kyber kyber-public.pem --symmetric aes-256-gcm
+    
     # Decrypt a directory
     tems-crypt decrypt -i documents.tcrypt -o documents/ --key-file backup.key
+    
+    # Hybrid decryption with Kyber
+    tems-crypt decrypt -i secret.tcrypt -o secret.txt --kyber-hybrid --private-kyber kyber-secret.pem
     
     # Hash a file
     tems-crypt hash -i file.bin -a blake3
@@ -198,6 +209,7 @@ EXAMPLES:
     
     # Generate a key
     tems-crypt key generate --type aes-256 --output key.bin --no-encrypt
+    tems-crypt key generate --type kyber-768 --output kyber.key --public kyber.pub --format pem
 "#, VERSION, YEAR, AUTHOR, WEBSITE, YEAR);
 }
 
@@ -213,6 +225,8 @@ fn cmd_encrypt(args: &[String]) -> Result<()> {
     let mut symmetric = "aes-256-gcm".to_string();
     let mut asymmetric = None;
     let mut recipient = None;
+    let mut hybrid_kyber = false;
+    let mut recipient_kyber_pub = None;
     let mut compression = "none".to_string();
     let mut compress_level = 6;
     let mut kdf = "argon2".to_string();
@@ -284,6 +298,13 @@ fn cmd_encrypt(args: &[String]) -> Result<()> {
                     recipient = Some(args[i].clone());
                 }
             }
+            "--kyber-hybrid" => hybrid_kyber = true,
+            "--recipient-kyber" => {
+                i += 1;
+                if i < args.len() {
+                    recipient_kyber_pub = Some(args[i].clone());
+                }
+            }
             "-c" | "--compression" => {
                 i += 1;
                 if i < args.len() {
@@ -332,155 +353,270 @@ fn cmd_encrypt(args: &[String]) -> Result<()> {
     let input = input.ok_or_else(|| error::Error::InvalidParams("--input argument required".to_string()))?;
     let output = output.ok_or_else(|| error::Error::InvalidParams("--output argument required".to_string()))?;
 
-    // Get key/password material
-    let key_material = if let Some(kf) = key_file {
-        crypto::read_key_file(&kf)?
-    } else if key_stdin {
-        let mut key = Vec::new();
-        io::stdin().read_to_end(&mut key).map_err(|e| error::Error::Io(e))?;
-        key
-    } else if let Some(pw) = password {
-        pw.into_bytes()
-    } else if ask_password {
-        use rpassword::read_password;
-        eprint!("Password: ");
-        io::stdout().flush().map_err(|e| error::Error::Io(e))?;
-        let pw = read_password().map_err(|e| error::Error::Io(e))?;
-        pw.into_bytes()
-    } else if let Some(pf) = password_file {
-        fs::read(pf).map_err(|e| error::Error::Io(e))?
-    } else if let Some(pe) = password_env {
-        env::var(pe).map_err(|e| error::Error::InvalidParams(format!("Environment variable error: {}", e)))?.into_bytes()
-    } else {
-        return Err(error::Error::InvalidParams("No authentication method provided".to_string()));
-    };
-
-    let input_path = Path::new(&input);
-    
-    if input_path.is_dir() {
-        if !recursive {
-            return Err(error::Error::InvalidParams("Input is a directory. Use --recursive to process directories".to_string()));
-        }
-        
-        // Create output directory
-        fs::create_dir_all(&output).map_err(|e| error::Error::Io(e))?;
-        
-        // Walk through directory
-        let walker = walkdir::WalkDir::new(input_path)
-            .follow_links(false);
-        
-        for entry in walker {
-            let entry = match entry {
-                Ok(e) => e,
-                Err(e) => {
-                    eprintln!("Error walking directory: {}", e);
-                    continue;
-                }
-            };
-            let path = entry.path();
+    // For hybrid Kyber encryption, we don't need key_material from password/key file
+    // because the encryption key is derived from Kyber shared secret
+    if hybrid_kyber {
+        if let Some(recipient_pub) = recipient_kyber_pub {
+            let recipient_key = fs::read(&recipient_pub).map_err(|e| error::Error::Io(e))?;
             
-            if path.is_file() {
-                // Check if hidden and should be included
-                if !include_hidden {
-                    if let Some(name) = path.file_name() {
-                        if name.to_string_lossy().starts_with('.') {
-                            if progress {
-                                eprintln!("Skipping hidden file: {}", path.display());
-                            }
+            let input_path = Path::new(&input);
+            
+            if input_path.is_dir() {
+                if !recursive {
+                    return Err(error::Error::InvalidParams("Input is a directory. Use --recursive to process directories".to_string()));
+                }
+                
+                fs::create_dir_all(&output).map_err(|e| error::Error::Io(e))?;
+                
+                let walker = walkdir::WalkDir::new(input_path)
+                    .follow_links(false);
+                
+                for entry in walker {
+                    let entry = match entry {
+                        Ok(e) => e,
+                        Err(e) => {
+                            eprintln!("Error walking directory: {}", e);
                             continue;
                         }
+                    };
+                    let path = entry.path();
+                    
+                    if path.is_file() {
+                        if !include_hidden {
+                            if let Some(name) = path.file_name() {
+                                if name.to_string_lossy().starts_with('.') {
+                                    if progress {
+                                        eprintln!("Skipping hidden file: {}", path.display());
+                                    }
+                                    continue;
+                                }
+                            }
+                        }
+                        
+                        let rel_path = match path.strip_prefix(input_path) {
+                            Ok(p) => p,
+                            Err(e) => {
+                                eprintln!("Error stripping prefix: {}", e);
+                                continue;
+                            }
+                        };
+                        let output_path = Path::new(&output).join(rel_path).with_extension("tcrypt");
+                        
+                        if let Some(parent) = output_path.parent() {
+                            fs::create_dir_all(parent).map_err(|e| error::Error::Io(e))?;
+                        }
+                        
+                        if progress {
+                            eprintln!("Encrypting: {} -> {}", path.display(), output_path.display());
+                        }
+                        
+                        match crypto::encrypt_file_hybrid(
+                            path.to_str().ok_or_else(|| error::Error::InvalidParams("Invalid path".to_string()))?,
+                            output_path.to_str().ok_or_else(|| error::Error::InvalidParams("Invalid path".to_string()))?,
+                            &recipient_key,
+                            &symmetric,
+                            &compression,
+                            compress_level,
+                            &integrity,
+                            false,
+                        ) {
+                            Ok(_) => {
+                                if remove_original {
+                                    fs::remove_file(path).map_err(|e| error::Error::Io(e))?;
+                                    if progress {
+                                        eprintln!("Removed original: {}", path.display());
+                                    }
+                                }
+                            }
+                            Err(e) => {
+                                eprintln!("Error encrypting {}: {}", path.display(), e);
+                                if remove_original {
+                                    eprintln!("WARNING: --remove-original was specified but encryption failed for some files");
+                                }
+                            }
+                        }
                     }
-                }
-                
-                // Calculate relative path
-                let rel_path = match path.strip_prefix(input_path) {
-                    Ok(p) => p,
-                    Err(e) => {
-                        eprintln!("Error stripping prefix: {}", e);
-                        continue;
-                    }
-                };
-                let output_path = Path::new(&output).join(rel_path).with_extension("tcrypt");
-                
-                // Create parent directories
-                if let Some(parent) = output_path.parent() {
-                    fs::create_dir_all(parent).map_err(|e| error::Error::Io(e))?;
                 }
                 
                 if progress {
-                    eprintln!("Encrypting: {} -> {}", path.display(), output_path.display());
+                    eprintln!("Directory encryption completed");
+                }
+            } else {
+                if progress {
+                    eprintln!("Encrypting: {} -> {}", input, output);
                 }
                 
-                // Encrypt the file
-                match crypto::encrypt_file(
-                    path.to_str().ok_or_else(|| error::Error::InvalidParams("Invalid path".to_string()))?,
-                    output_path.to_str().ok_or_else(|| error::Error::InvalidParams("Invalid path".to_string()))?,
-                    &key_material,
+                crypto::encrypt_file_hybrid(
+                    &input,
+                    &output,
+                    &recipient_key,
                     &symmetric,
-                    asymmetric.as_deref(),
-                    recipient.as_deref(),
                     &compression,
                     compress_level,
-                    &kdf,
-                    kdf_params.as_deref(),
                     &integrity,
-                    preserve_mode,
-                    preserve_timestamps,
-                    false, // Don't show progress per file
-                ) {
-                    Ok(_) => {
-                        if remove_original {
-                            fs::remove_file(path).map_err(|e| error::Error::Io(e))?;
-                            if progress {
-                                eprintln!("Removed original: {}", path.display());
+                    progress,
+                )?;
+                
+                if remove_original {
+                    fs::remove_file(&input).map_err(|e| error::Error::Io(e))?;
+                    if progress {
+                        eprintln!("Removed original: {}", input);
+                    }
+                }
+                
+                if progress {
+                    eprintln!("Encryption completed");
+                }
+            }
+        } else {
+            return Err(error::Error::InvalidParams(
+                "--recipient-kyber required for hybrid encryption".to_string()
+            ));
+        }
+    } else {
+        // Traditional encryption with password/key
+        let key_material = if let Some(kf) = key_file {
+            crypto::read_key_file(&kf)?
+        } else if key_stdin {
+            let mut key = Vec::new();
+            io::stdin().read_to_end(&mut key).map_err(|e| error::Error::Io(e))?;
+            key
+        } else if let Some(pw) = password {
+            pw.into_bytes()
+        } else if ask_password {
+            use rpassword::read_password;
+            eprint!("Password: ");
+            io::stdout().flush().map_err(|e| error::Error::Io(e))?;
+            let pw = read_password().map_err(|e| error::Error::Io(e))?;
+            pw.into_bytes()
+        } else if let Some(pf) = password_file {
+            fs::read(pf).map_err(|e| error::Error::Io(e))?
+        } else if let Some(pe) = password_env {
+            env::var(pe).map_err(|e| error::Error::InvalidParams(format!("Environment variable error: {}", e)))?.into_bytes()
+        } else {
+            return Err(error::Error::InvalidParams("No authentication method provided".to_string()));
+        };
+
+        let input_path = Path::new(&input);
+        
+        if input_path.is_dir() {
+            if !recursive {
+                return Err(error::Error::InvalidParams("Input is a directory. Use --recursive to process directories".to_string()));
+            }
+            
+            fs::create_dir_all(&output).map_err(|e| error::Error::Io(e))?;
+            
+            let walker = walkdir::WalkDir::new(input_path)
+                .follow_links(false);
+            
+            for entry in walker {
+                let entry = match entry {
+                    Ok(e) => e,
+                    Err(e) => {
+                        eprintln!("Error walking directory: {}", e);
+                        continue;
+                    }
+                };
+                let path = entry.path();
+                
+                if path.is_file() {
+                    if !include_hidden {
+                        if let Some(name) = path.file_name() {
+                            if name.to_string_lossy().starts_with('.') {
+                                if progress {
+                                    eprintln!("Skipping hidden file: {}", path.display());
+                                }
+                                continue;
                             }
                         }
                     }
-                    Err(e) => {
-                        eprintln!("Error encrypting {}: {}", path.display(), e);
-                        if remove_original {
-                            eprintln!("WARNING: --remove-original was specified but encryption failed for some files");
+                    
+                    let rel_path = match path.strip_prefix(input_path) {
+                        Ok(p) => p,
+                        Err(e) => {
+                            eprintln!("Error stripping prefix: {}", e);
+                            continue;
+                        }
+                    };
+                    let output_path = Path::new(&output).join(rel_path).with_extension("tcrypt");
+                    
+                    if let Some(parent) = output_path.parent() {
+                        fs::create_dir_all(parent).map_err(|e| error::Error::Io(e))?;
+                    }
+                    
+                    if progress {
+                        eprintln!("Encrypting: {} -> {}", path.display(), output_path.display());
+                    }
+                    
+                    match crypto::encrypt_file(
+                        path.to_str().ok_or_else(|| error::Error::InvalidParams("Invalid path".to_string()))?,
+                        output_path.to_str().ok_or_else(|| error::Error::InvalidParams("Invalid path".to_string()))?,
+                        &key_material,
+                        &symmetric,
+                        asymmetric.as_deref(),
+                        recipient.as_deref(),
+                        &compression,
+                        compress_level,
+                        &kdf,
+                        kdf_params.as_deref(),
+                        &integrity,
+                        preserve_mode,
+                        preserve_timestamps,
+                        false,
+                    ) {
+                        Ok(_) => {
+                            if remove_original {
+                                fs::remove_file(path).map_err(|e| error::Error::Io(e))?;
+                                if progress {
+                                    eprintln!("Removed original: {}", path.display());
+                                }
+                            }
+                        }
+                        Err(e) => {
+                            eprintln!("Error encrypting {}: {}", path.display(), e);
+                            if remove_original {
+                                eprintln!("WARNING: --remove-original was specified but encryption failed for some files");
+                            }
                         }
                     }
                 }
             }
-        }
-        
-        if progress {
-            eprintln!("Directory encryption completed");
-        }
-    } else {
-        // Single file encryption
-        if progress {
-            eprintln!("Encrypting: {} -> {}", input, output);
-        }
-        
-        crypto::encrypt_file(
-            &input,
-            &output,
-            &key_material,
-            &symmetric,
-            asymmetric.as_deref(),
-            recipient.as_deref(),
-            &compression,
-            compress_level,
-            &kdf,
-            kdf_params.as_deref(),
-            &integrity,
-            preserve_mode,
-            preserve_timestamps,
-            progress,
-        )?;
-        
-        if remove_original {
-            fs::remove_file(&input).map_err(|e| error::Error::Io(e))?;
+            
             if progress {
-                eprintln!("Removed original: {}", input);
+                eprintln!("Directory encryption completed");
             }
-        }
-        
-        if progress {
-            eprintln!("Encryption completed");
+        } else {
+            if progress {
+                eprintln!("Encrypting: {} -> {}", input, output);
+            }
+            
+            crypto::encrypt_file(
+                &input,
+                &output,
+                &key_material,
+                &symmetric,
+                asymmetric.as_deref(),
+                recipient.as_deref(),
+                &compression,
+                compress_level,
+                &kdf,
+                kdf_params.as_deref(),
+                &integrity,
+                preserve_mode,
+                preserve_timestamps,
+                progress,
+            )?;
+            
+            if remove_original {
+                fs::remove_file(&input).map_err(|e| error::Error::Io(e))?;
+                if progress {
+                    eprintln!("Removed original: {}", input);
+                }
+            }
+            
+            if progress {
+                eprintln!("Encryption completed");
+            }
         }
     }
 
@@ -497,6 +633,8 @@ fn cmd_decrypt(args: &[String]) -> Result<()> {
     let mut key_file = None;
     let mut key_stdin = false;
     let mut private_key = None;
+    let mut hybrid_kyber = false;
+    let mut private_kyber_key = None;
     let mut no_decompress = false;
     let mut verify_integrity = false;
     let mut restore_mode = false;
@@ -552,6 +690,13 @@ fn cmd_decrypt(args: &[String]) -> Result<()> {
                     private_key = Some(args[i].clone());
                 }
             }
+            "--kyber-hybrid" => hybrid_kyber = true,
+            "--private-kyber" => {
+                i += 1;
+                if i < args.len() {
+                    private_kyber_key = Some(args[i].clone());
+                }
+            }
             "--no-decompress" => no_decompress = true,
             "--verify-integrity" => verify_integrity = true,
             "--restore-mode" => restore_mode = true,
@@ -571,143 +716,253 @@ fn cmd_decrypt(args: &[String]) -> Result<()> {
     let input = input.ok_or_else(|| error::Error::InvalidParams("--input argument required".to_string()))?;
     let output = output.ok_or_else(|| error::Error::InvalidParams("--output argument required".to_string()))?;
 
-    // Get key/password material
-    let key_material = if let Some(kf) = key_file {
-        crypto::read_key_file(&kf)?
-    } else if key_stdin {
-        let mut key = Vec::new();
-        io::stdin().read_to_end(&mut key).map_err(|e| error::Error::Io(e))?;
-        key
-    } else if let Some(pk) = private_key {
-        fs::read(pk).map_err(|e| error::Error::Io(e))?
-    } else if let Some(pw) = password {
-        pw.into_bytes()
-    } else if ask_password {
-        use rpassword::read_password;
-        eprint!("Password: ");
-        io::stdout().flush().map_err(|e| error::Error::Io(e))?;
-        let pw = read_password().map_err(|e| error::Error::Io(e))?;
-        pw.into_bytes()
-    } else if let Some(pf) = password_file {
-        fs::read(pf).map_err(|e| error::Error::Io(e))?
-    } else if let Some(pe) = password_env {
-        env::var(pe).map_err(|e| error::Error::InvalidParams(format!("Environment variable error: {}", e)))?.into_bytes()
-    } else {
-        return Err(error::Error::InvalidParams("No authentication method provided".to_string()));
-    };
-
-    let input_path = Path::new(&input);
-    
-    if input_path.is_dir() {
-        // Create output directory
-        fs::create_dir_all(&output).map_err(|e| error::Error::Io(e))?;
-        
-        // Walk through directory
-        let walker = walkdir::WalkDir::new(input_path);
-        
-        for entry in walker {
-            let entry = match entry {
-                Ok(e) => e,
-                Err(e) => {
-                    eprintln!("Error walking directory: {}", e);
-                    continue;
-                }
-            };
-            let path = entry.path();
+    // For hybrid Kyber decryption
+    if hybrid_kyber {
+        if let Some(private_key_path) = private_kyber_key {
+            let private_bytes = fs::read(&private_key_path).map_err(|e| error::Error::Io(e))?;
             
-            if path.is_file() && path.extension().map_or(false, |ext| ext == "tcrypt") {
-                // Calculate relative path
-                let rel_path = match path.strip_prefix(input_path) {
-                    Ok(p) => p,
-                    Err(e) => {
-                        eprintln!("Error stripping prefix: {}", e);
-                        continue;
-                    }
-                };
-                let output_path = Path::new(&output).join(rel_path).with_extension(""); // Remove .tcrypt
+            let input_path = Path::new(&input);
+            
+            if input_path.is_dir() {
+                fs::create_dir_all(&output).map_err(|e| error::Error::Io(e))?;
                 
-                // Create parent directories
-                if let Some(parent) = output_path.parent() {
-                    fs::create_dir_all(parent).map_err(|e| error::Error::Io(e))?;
-                }
+                let walker = walkdir::WalkDir::new(input_path);
                 
-                if no_clobber && output_path.exists() {
-                    if progress {
-                        eprintln!("Skipping (exists): {}", output_path.display());
-                    }
-                    continue;
-                }
-                
-                if progress {
-                    eprintln!("Decrypting: {} -> {}", path.display(), output_path.display());
-                }
-                
-                // Decrypt the file
-                match crypto::decrypt_file(
-                    path.to_str().ok_or_else(|| error::Error::InvalidParams("Invalid path".to_string()))?,
-                    output_path.to_str().ok_or_else(|| error::Error::InvalidParams("Invalid path".to_string()))?,
-                    &key_material,
-                    no_decompress,
-                    verify_integrity,
-                    restore_mode,
-                    restore_timestamps,
-                    false, // Don't show progress per file
-                ) {
-                    Ok(_) => {
-                        if remove_encrypted {
-                            fs::remove_file(path).map_err(|e| error::Error::Io(e))?;
+                for entry in walker {
+                    let entry = match entry {
+                        Ok(e) => e,
+                        Err(e) => {
+                            eprintln!("Error walking directory: {}", e);
+                            continue;
+                        }
+                    };
+                    let path = entry.path();
+                    
+                    if path.is_file() && path.extension().map_or(false, |ext| ext == "tcrypt") {
+                        let rel_path = match path.strip_prefix(input_path) {
+                            Ok(p) => p,
+                            Err(e) => {
+                                eprintln!("Error stripping prefix: {}", e);
+                                continue;
+                            }
+                        };
+                        let output_path = Path::new(&output).join(rel_path).with_extension("");
+                        
+                        if let Some(parent) = output_path.parent() {
+                            fs::create_dir_all(parent).map_err(|e| error::Error::Io(e))?;
+                        }
+                        
+                        if no_clobber && output_path.exists() {
                             if progress {
-                                eprintln!("Removed encrypted: {}", path.display());
+                                eprintln!("Skipping (exists): {}", output_path.display());
+                            }
+                            continue;
+                        }
+                        
+                        if progress {
+                            eprintln!("Decrypting: {} -> {}", path.display(), output_path.display());
+                        }
+                        
+                        match crypto::decrypt_file_hybrid(
+                            path.to_str().ok_or_else(|| error::Error::InvalidParams("Invalid path".to_string()))?,
+                            output_path.to_str().ok_or_else(|| error::Error::InvalidParams("Invalid path".to_string()))?,
+                            &private_bytes,
+                            no_decompress,
+                            verify_integrity,
+                            false,
+                        ) {
+                            Ok(_) => {
+                                if remove_encrypted {
+                                    fs::remove_file(path).map_err(|e| error::Error::Io(e))?;
+                                    if progress {
+                                        eprintln!("Removed encrypted: {}", path.display());
+                                    }
+                                }
+                            }
+                            Err(e) => {
+                                eprintln!("Error decrypting {}: {}", path.display(), e);
+                                if remove_encrypted {
+                                    eprintln!("WARNING: --remove-encrypted was specified but decryption failed for some files");
+                                }
                             }
                         }
                     }
+                }
+                
+                if progress {
+                    eprintln!("Directory decryption completed");
+                }
+            } else {
+                if !input_path.extension().map_or(false, |ext| ext == "tcrypt") {
+                    eprintln!("Warning: File does not have .tcrypt extension");
+                }
+                
+                if no_clobber && Path::new(&output).exists() {
+                    return Err(error::Error::InvalidParams("Output file exists (--no-clobber)".to_string()));
+                }
+                
+                if progress {
+                    eprintln!("Decrypting: {} -> {}", input, output);
+                }
+                
+                crypto::decrypt_file_hybrid(
+                    &input,
+                    &output,
+                    &private_bytes,
+                    no_decompress,
+                    verify_integrity,
+                    progress,
+                )?;
+                
+                if remove_encrypted {
+                    fs::remove_file(&input).map_err(|e| error::Error::Io(e))?;
+                    if progress {
+                        eprintln!("Removed encrypted: {}", input);
+                    }
+                }
+                
+                if progress {
+                    eprintln!("Decryption completed");
+                }
+            }
+        } else {
+            return Err(error::Error::InvalidParams(
+                "--private-kyber required for hybrid decryption".to_string()
+            ));
+        }
+    } else {
+        // Traditional decryption with password/key
+        let key_material = if let Some(kf) = key_file {
+            crypto::read_key_file(&kf)?
+        } else if key_stdin {
+            let mut key = Vec::new();
+            io::stdin().read_to_end(&mut key).map_err(|e| error::Error::Io(e))?;
+            key
+        } else if let Some(pk) = private_key {
+            fs::read(pk).map_err(|e| error::Error::Io(e))?
+        } else if let Some(pw) = password {
+            pw.into_bytes()
+        } else if ask_password {
+            use rpassword::read_password;
+            eprint!("Password: ");
+            io::stdout().flush().map_err(|e| error::Error::Io(e))?;
+            let pw = read_password().map_err(|e| error::Error::Io(e))?;
+            pw.into_bytes()
+        } else if let Some(pf) = password_file {
+            fs::read(pf).map_err(|e| error::Error::Io(e))?
+        } else if let Some(pe) = password_env {
+            env::var(pe).map_err(|e| error::Error::InvalidParams(format!("Environment variable error: {}", e)))?.into_bytes()
+        } else {
+            return Err(error::Error::InvalidParams("No authentication method provided".to_string()));
+        };
+
+        let input_path = Path::new(&input);
+        
+        if input_path.is_dir() {
+            fs::create_dir_all(&output).map_err(|e| error::Error::Io(e))?;
+            
+            let walker = walkdir::WalkDir::new(input_path);
+            
+            for entry in walker {
+                let entry = match entry {
+                    Ok(e) => e,
                     Err(e) => {
-                        eprintln!("Error decrypting {}: {}", path.display(), e);
-                        if remove_encrypted {
-                            eprintln!("WARNING: --remove-encrypted was specified but decryption failed for some files");
+                        eprintln!("Error walking directory: {}", e);
+                        continue;
+                    }
+                };
+                let path = entry.path();
+                
+                if path.is_file() && path.extension().map_or(false, |ext| ext == "tcrypt") {
+                    let rel_path = match path.strip_prefix(input_path) {
+                        Ok(p) => p,
+                        Err(e) => {
+                            eprintln!("Error stripping prefix: {}", e);
+                            continue;
+                        }
+                    };
+                    let output_path = Path::new(&output).join(rel_path).with_extension("");
+                    
+                    if let Some(parent) = output_path.parent() {
+                        fs::create_dir_all(parent).map_err(|e| error::Error::Io(e))?;
+                    }
+                    
+                    if no_clobber && output_path.exists() {
+                        if progress {
+                            eprintln!("Skipping (exists): {}", output_path.display());
+                        }
+                        continue;
+                    }
+                    
+                    if progress {
+                        eprintln!("Decrypting: {} -> {}", path.display(), output_path.display());
+                    }
+                    
+                    match crypto::decrypt_file(
+                        path.to_str().ok_or_else(|| error::Error::InvalidParams("Invalid path".to_string()))?,
+                        output_path.to_str().ok_or_else(|| error::Error::InvalidParams("Invalid path".to_string()))?,
+                        &key_material,
+                        no_decompress,
+                        verify_integrity,
+                        restore_mode,
+                        restore_timestamps,
+                        false,
+                    ) {
+                        Ok(_) => {
+                            if remove_encrypted {
+                                fs::remove_file(path).map_err(|e| error::Error::Io(e))?;
+                                if progress {
+                                    eprintln!("Removed encrypted: {}", path.display());
+                                }
+                            }
+                        }
+                        Err(e) => {
+                            eprintln!("Error decrypting {}: {}", path.display(), e);
+                            if remove_encrypted {
+                                eprintln!("WARNING: --remove-encrypted was specified but decryption failed for some files");
+                            }
                         }
                     }
                 }
             }
-        }
-        
-        if progress {
-            eprintln!("Directory decryption completed");
-        }
-    } else {
-        // Single file decryption
-        if !input_path.extension().map_or(false, |ext| ext == "tcrypt") {
-            eprintln!("Warning: File does not have .tcrypt extension");
-        }
-        
-        if no_clobber && Path::new(&output).exists() {
-            return Err(error::Error::InvalidParams("Output file exists (--no-clobber)".to_string()));
-        }
-        
-        if progress {
-            eprintln!("Decrypting: {} -> {}", input, output);
-        }
-        
-        crypto::decrypt_file(
-            &input,
-            &output,
-            &key_material,
-            no_decompress,
-            verify_integrity,
-            restore_mode,
-            restore_timestamps,
-            progress,
-        )?;
-        
-        if remove_encrypted {
-            fs::remove_file(&input).map_err(|e| error::Error::Io(e))?;
+            
             if progress {
-                eprintln!("Removed encrypted: {}", input);
+                eprintln!("Directory decryption completed");
             }
-        }
-        
-        if progress {
-            eprintln!("Decryption completed");
+        } else {
+            if !input_path.extension().map_or(false, |ext| ext == "tcrypt") {
+                eprintln!("Warning: File does not have .tcrypt extension");
+            }
+            
+            if no_clobber && Path::new(&output).exists() {
+                return Err(error::Error::InvalidParams("Output file exists (--no-clobber)".to_string()));
+            }
+            
+            if progress {
+                eprintln!("Decrypting: {} -> {}", input, output);
+            }
+            
+            crypto::decrypt_file(
+                &input,
+                &output,
+                &key_material,
+                no_decompress,
+                verify_integrity,
+                restore_mode,
+                restore_timestamps,
+                progress,
+            )?;
+            
+            if remove_encrypted {
+                fs::remove_file(&input).map_err(|e| error::Error::Io(e))?;
+                if progress {
+                    eprintln!("Removed encrypted: {}", input);
+                }
+            }
+            
+            if progress {
+                eprintln!("Decryption completed");
+            }
         }
     }
 
@@ -806,7 +1061,6 @@ fn cmd_hash(args: &[String]) -> Result<()> {
     };
 
     if use_stdin {
-        // Handle stdin hashing in streaming mode
         let stdin = io::stdin();
         let mut handle = stdin.lock();
         
@@ -834,7 +1088,85 @@ fn cmd_hash(args: &[String]) -> Result<()> {
             }
         }
     } else if let Some(input_path) = input {
-        // ... reste du code pour les fichiers (inchangé) ...
+        let input_path_obj = Path::new(&input_path);
+        
+        if input_path_obj.is_dir() {
+            if !recursive {
+                return Err(error::Error::InvalidParams("Input is a directory. Use --recursive to hash directories".to_string()));
+            }
+            
+            let walker = walkdir::WalkDir::new(input_path_obj)
+                .follow_links(false);
+            
+            let mut results = Vec::new();
+            
+            for entry in walker {
+                let entry = match entry {
+                    Ok(e) => e,
+                    Err(e) => {
+                        eprintln!("Error walking directory: {}", e);
+                        continue;
+                    }
+                };
+                let path = entry.path();
+                
+                if path.is_file() {
+                    if !include_hidden {
+                        if let Some(name) = path.file_name() {
+                            if name.to_string_lossy().starts_with('.') {
+                                continue;
+                            }
+                        }
+                    }
+                    
+                    if let Some(algo_list) = &algorithms {
+                        let algos: Vec<&str> = algo_list.split(',').collect();
+                        let file = fs::File::open(path)?;
+                        let mut reader = std::io::BufReader::new(file);
+                        let hashes = hashing::hash_reader_streaming(&mut reader, &algos, &salt_data, iterations)?;
+                        results.push((path.display().to_string(), hashes));
+                    } else {
+                        let hash = hashing::hash_file(path.to_str().unwrap(), &algorithm, &salt_data, iterations)?;
+                        results.push((path.display().to_string(), vec![(algorithm.clone(), hash)]));
+                    }
+                }
+            }
+            
+            for (path, hashes) in results {
+                println!("{}:", path);
+                for (algo, hash) in hashes {
+                    println!("  {}: {}", algo, hashing::format_hash(&hash, &format));
+                }
+            }
+        } else {
+            if let Some(algo_list) = algorithms {
+                let algos: Vec<&str> = algo_list.split(',').collect();
+                let file = fs::File::open(&input_path)?;
+                let mut reader = std::io::BufReader::new(file);
+                let results = hashing::hash_reader_streaming(&mut reader, &algos, &salt_data, iterations)?;
+                
+                let formatted = hashing::format_multiple_results(&results, &format);
+                if let Some(output_path) = output {
+                    fs::write(output_path, formatted).map_err(|e| error::Error::Io(e))?;
+                } else {
+                    println!("{}", formatted);
+                }
+            } else {
+                let hash = hashing::hash_file(&input_path, &algorithm, &salt_data, iterations)?;
+                let hash_str = hashing::format_hash(&hash, &format);
+                
+                if let Some(expected) = check {
+                    hashing::verify_hash(&hash, &expected, &format)?;
+                    println!("✓ Hash verified successfully");
+                } else if let Some(output_path) = output {
+                    fs::write(output_path, hash_str).map_err(|e| error::Error::Io(e))?;
+                } else {
+                    println!("{}", hash_str);
+                }
+            }
+        }
+    } else {
+        return Err(error::Error::InvalidParams("No input specified".to_string()));
     }
 
     Ok(())
@@ -1080,7 +1412,6 @@ fn cmd_info(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-
 fn cmd_verify(args: &[String]) -> Result<()> {
     let mut input = None;
     let mut key_file = None;
@@ -1116,7 +1447,7 @@ fn cmd_verify(args: &[String]) -> Result<()> {
 }
 
 fn cmd_benchmark(args: &[String]) -> Result<()> {
-    let mut algorithms = "aes-256-gcm,chacha20,blake3,sha256,xxh3".to_string();
+    let mut algorithms = "aes-256-gcm,chacha20,blake3,sha256,xxh3,kyber-768".to_string();
     let mut data_size = 1024 * 1024 * 100; // 100 MB default
 
     let mut i = 0;

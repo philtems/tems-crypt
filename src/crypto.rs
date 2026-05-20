@@ -3,7 +3,7 @@ use crate::header::{FileHeader, CompressionInfo, HashAlgo};
 use crate::compression;
 use crate::hashing;
 use std::fs::File;
-use std::io::{Read, Write, BufReader, Seek, SeekFrom};
+use std::io::{Read, Write, BufReader, Seek};
 use std::path::Path;
 use std::time::Instant;
 use rand::RngCore;
@@ -245,45 +245,198 @@ pub fn decrypt_file(
     Ok(())
 }
 
-// Le reste des fonctions reste identique
-fn encrypt_aes_gcm(data: &[u8], key: &[u8], iv: &[u8; 12]) -> Result<Vec<u8>> {
-    let key = Key::<Aes256Gcm>::from_slice(key);
-    let cipher = Aes256Gcm::new(key);
-    let nonce = Nonce::from_slice(iv);
+// Hybrid encryption with Kyber (post-quantum)
+pub fn encrypt_file_hybrid(
+    input_path: &str,
+    output_path: &str,
+    recipient_public_key: &[u8],
+    symmetric_algo: &str,
+    compression_algo: &str,
+    compress_level: u32,
+    integrity_algo: &str,
+    progress: bool,
+) -> Result<()> {
+    use crate::pqc;
     
-    cipher.encrypt(nonce, data)
-        .map_err(|e| Error::Crypto(format!("Encryption failed: {}", e)))
+    let input_file = File::open(input_path)?;
+    let metadata = input_file.metadata()?;
+    let original_size = metadata.len();
+    
+    // Lire les données
+    let mut input_reader = BufReader::new(input_file);
+    let mut original_data = Vec::new();
+    input_reader.read_to_end(&mut original_data)?;
+    
+    // Générer l'en-tête
+    let mut header = FileHeader::new();
+    header.algorithm = format!("hybrid-{}-kyber768", symmetric_algo);
+    header.original_size = original_size;
+    if let Some(name) = Path::new(input_path).file_name() {
+        header.original_name = Some(name.to_string_lossy().to_string());
+    }
+    
+    // Générer salt et IV
+    let mut salt = [0u8; 32];
+    let mut iv = [0u8; 12];
+    OsRng.fill_bytes(&mut salt);
+    OsRng.fill_bytes(&mut iv);
+    header.salt = Some(salt);
+    header.iv = iv;
+    
+    // Étape 1: Encapsulation Kyber
+    if progress {
+        eprintln!("Performing Kyber-768 encapsulation...");
+    }
+    
+    let (kyber_ciphertext, kyber_shared_secret) = pqc::encapsulate(recipient_public_key)?;
+    
+    // Étape 2: Dériver la clé de chiffrement symétrique
+    let encryption_key = pqc::shared_secret_to_symmetric_key(&kyber_shared_secret, &salt);
+    
+    // Compression si demandée
+    let data_to_encrypt = if compression_algo != "none" {
+        if progress {
+            eprintln!("Compressing with {}...", compression_algo);
+        }
+        compression::compress_data(&original_data, compression_algo, compress_level as i32)?
+    } else {
+        original_data
+    };
+    
+    // Calculer le hash
+    if integrity_algo != "none" {
+        let hash = hashing::hash_data(&data_to_encrypt, integrity_algo, &[], None)?;
+        header.original_hash = Some((hash_algo_from_str(integrity_algo)?, hash));
+    }
+    
+    // Chiffrer avec l'algorithme symétrique
+    if progress {
+        eprintln!("Encrypting with {}...", symmetric_algo);
+    }
+    
+    let ciphertext = match symmetric_algo {
+        "aes-256-gcm" => encrypt_aes_gcm(&data_to_encrypt, &encryption_key, &iv)?,
+        "chacha20" => encrypt_chacha20(&data_to_encrypt, &encryption_key, &iv)?,
+        _ => return Err(Error::UnsupportedAlgorithm(symmetric_algo.to_string())),
+    };
+    
+    // Écrire le fichier avec l'en-tête + ciphertext Kyber + données chiffrées
+    let mut final_file = File::create(output_path)?;
+    
+    // En-tête standard
+    header.write_to_file(&mut final_file)?;
+    
+    // Écrire le ciphertext Kyber (longueur + données)
+    final_file.write_all(&(kyber_ciphertext.len() as u32).to_le_bytes())?;
+    final_file.write_all(&kyber_ciphertext)?;
+    
+    // Écrire les données chiffrées
+    final_file.write_all(&ciphertext)?;
+    final_file.flush()?;
+    
+    if progress {
+        eprintln!("Hybrid encryption completed!");
+        eprintln!("  Original size: {} bytes", original_size);
+        eprintln!("  Kyber overhead: {} bytes", kyber_ciphertext.len() + 4);
+        eprintln!("  Encrypted size: {} bytes", ciphertext.len());
+    }
+    
+    Ok(())
 }
 
-fn decrypt_aes_gcm(data: &[u8], key: &[u8], iv: &[u8; 12]) -> Result<Vec<u8>> {
-    let key = Key::<Aes256Gcm>::from_slice(key);
-    let cipher = Aes256Gcm::new(key);
-    let nonce = Nonce::from_slice(iv);
+// Hybrid decryption with Kyber (post-quantum)
+pub fn decrypt_file_hybrid(
+    input_path: &str,
+    output_path: &str,
+    recipient_secret_key: &[u8],
+    no_decompress: bool,
+    verify_integrity: bool,
+    progress: bool,
+) -> Result<()> {
+    use crate::pqc;
     
-    cipher.decrypt(nonce, data)
-        .map_err(|e| Error::Crypto(format!("Decryption failed: {}", e)))
-}
-
-fn encrypt_chacha20(data: &[u8], key: &[u8], iv: &[u8; 12]) -> Result<Vec<u8>> {
-    use chacha20poly1305::Key as ChaKey;
+    let (header, mut input_file) = FileHeader::read_from_file(input_path)?;
     
-    let key = ChaKey::from_slice(key);
-    let cipher = ChaCha20Poly1305::new(key);
-    let nonce = chacha20poly1305::Nonce::from_slice(iv);
+    if !header.algorithm.starts_with("hybrid-") {
+        return Err(Error::InvalidFormat("Not a hybrid encrypted file".to_string()));
+    }
     
-    cipher.encrypt(nonce, data)
-        .map_err(|e| Error::Crypto(format!("Encryption failed: {}", e)))
-}
-
-fn decrypt_chacha20(data: &[u8], key: &[u8], iv: &[u8; 12]) -> Result<Vec<u8>> {
-    use chacha20poly1305::Key as ChaKey;
+    // Lire la longueur du ciphertext Kyber
+    let mut kyber_len_buf = [0u8; 4];
+    input_file.read_exact(&mut kyber_len_buf)?;
+    let kyber_len = u32::from_le_bytes(kyber_len_buf) as usize;
     
-    let key = ChaKey::from_slice(key);
-    let cipher = ChaCha20Poly1305::new(key);
-    let nonce = chacha20poly1305::Nonce::from_slice(iv);
+    // Lire le ciphertext Kyber
+    let mut kyber_ciphertext = vec![0u8; kyber_len];
+    input_file.read_exact(&mut kyber_ciphertext)?;
     
-    cipher.decrypt(nonce, data)
-        .map_err(|e| Error::Crypto(format!("Decryption failed: {}", e)))
+    // Lire le reste (données chiffrées)
+    let mut ciphertext = Vec::new();
+    input_file.read_to_end(&mut ciphertext)?;
+    
+    if progress {
+        eprintln!("Performing Kyber-768 decapsulation...");
+    }
+    
+    // Décapsulation Kyber
+    let kyber_shared_secret = pqc::decapsulate(&kyber_ciphertext, recipient_secret_key)?;
+    
+    // Dériver la clé de déchiffrement
+    let salt = header.salt.as_ref().ok_or_else(|| 
+        Error::InvalidFormat("Missing salt in header".to_string()))?;
+    let decryption_key = pqc::shared_secret_to_symmetric_key(&kyber_shared_secret, salt);
+    
+    if progress {
+        eprintln!("Decrypting...");
+    }
+    
+    // Extraire l'algorithme symétrique du nom hybride
+    let symmetric_algo = header.algorithm.trim_start_matches("hybrid-").trim_end_matches("-kyber768");
+    
+    // Déchiffrer
+    let decrypted_data = match symmetric_algo {
+        "aes-256-gcm" => decrypt_aes_gcm(&ciphertext, &decryption_key, &header.iv)?,
+        "chacha20" => decrypt_chacha20(&ciphertext, &decryption_key, &header.iv)?,
+        algo => return Err(Error::UnsupportedAlgorithm(algo.to_string())),
+    };
+    
+    // Vérifier l'intégrité
+    if verify_integrity {
+        if let Some((hash_algo, expected_hash)) = &header.original_hash {
+            if progress {
+                eprintln!("Verifying integrity...");
+            }
+            let actual_hash = hashing::hash_data(&decrypted_data, hash_algo_to_str(hash_algo)?, &[], None)?;
+            if actual_hash != *expected_hash {
+                return Err(Error::IntegrityCheckFailed);
+            }
+        }
+    }
+    
+    // Décompresser
+    let final_data = if let Some(comp) = &header.compression {
+        if no_decompress {
+            decrypted_data
+        } else {
+            compression::decompress_data(&decrypted_data, &comp.algorithm)?
+        }
+    } else {
+        decrypted_data
+    };
+    
+    // Créer le répertoire parent si nécessaire
+    if let Some(parent) = Path::new(output_path).parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    
+    // Écrire le fichier
+    std::fs::write(output_path, &final_data)?;
+    
+    if progress {
+        eprintln!("Decryption completed!");
+    }
+    
+    Ok(())
 }
 
 pub fn read_key_file(path: &str) -> Result<Vec<u8>> {
@@ -306,6 +459,10 @@ pub fn verify_integrity(input_path: &str, key: &[u8]) -> Result<()> {
     let decrypted = match header.algorithm.as_str() {
         "aes-256-gcm" => decrypt_aes_gcm(&ciphertext, &key, &header.iv)?,
         "chacha20" => decrypt_chacha20(&ciphertext, &key, &header.iv)?,
+        algo if algo.starts_with("hybrid-") => {
+            // For hybrid files, we can't verify without the private key
+            return Err(Error::InvalidFormat("Use --kyber-hybrid with private key to verify hybrid files".to_string()));
+        }
         algo => return Err(Error::UnsupportedAlgorithm(algo.to_string())),
     };
     
@@ -356,11 +513,59 @@ pub fn run_benchmark(algos: &[&str], data_size: usize) -> Result<()> {
                 let duration = start.elapsed();
                 println!("xxHash3: {:?} for {} MB", duration, data_size / (1024 * 1024));
             }
+            "kyber-768" => {
+                use crate::pqc;
+                let start = Instant::now();
+                let keypair = pqc::generate_keypair()?;
+                let (_, _) = pqc::encapsulate(&keypair.public_key)?;
+                let duration = start.elapsed();
+                println!("Kyber-768 (keygen + encapsulate): {:?}", duration);
+            }
             _ => println!("Unknown algorithm: {}", algo),
         }
     }
     
     Ok(())
+}
+
+fn encrypt_aes_gcm(data: &[u8], key: &[u8], iv: &[u8; 12]) -> Result<Vec<u8>> {
+    let key = Key::<Aes256Gcm>::from_slice(key);
+    let cipher = Aes256Gcm::new(key);
+    let nonce = Nonce::from_slice(iv);
+    
+    cipher.encrypt(nonce, data)
+        .map_err(|e| Error::Crypto(format!("Encryption failed: {}", e)))
+}
+
+fn decrypt_aes_gcm(data: &[u8], key: &[u8], iv: &[u8; 12]) -> Result<Vec<u8>> {
+    let key = Key::<Aes256Gcm>::from_slice(key);
+    let cipher = Aes256Gcm::new(key);
+    let nonce = Nonce::from_slice(iv);
+    
+    cipher.decrypt(nonce, data)
+        .map_err(|e| Error::Crypto(format!("Decryption failed: {}", e)))
+}
+
+fn encrypt_chacha20(data: &[u8], key: &[u8], iv: &[u8; 12]) -> Result<Vec<u8>> {
+    use chacha20poly1305::Key as ChaKey;
+    
+    let key = ChaKey::from_slice(key);
+    let cipher = ChaCha20Poly1305::new(key);
+    let nonce = chacha20poly1305::Nonce::from_slice(iv);
+    
+    cipher.encrypt(nonce, data)
+        .map_err(|e| Error::Crypto(format!("Encryption failed: {}", e)))
+}
+
+fn decrypt_chacha20(data: &[u8], key: &[u8], iv: &[u8; 12]) -> Result<Vec<u8>> {
+    use chacha20poly1305::Key as ChaKey;
+    
+    let key = ChaKey::from_slice(key);
+    let cipher = ChaCha20Poly1305::new(key);
+    let nonce = chacha20poly1305::Nonce::from_slice(iv);
+    
+    cipher.decrypt(nonce, data)
+        .map_err(|e| Error::Crypto(format!("Decryption failed: {}", e)))
 }
 
 fn derive_key(password: &[u8], salt: &[u8], algo: &str, _params: Option<&str>) -> Result<Vec<u8>> {

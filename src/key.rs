@@ -3,6 +3,8 @@ use std::fs::{self};
 use zeroize::Zeroizing;
 use rand::RngCore;
 use rsa::pkcs8::{EncodePrivateKey, EncodePublicKey};
+use base64::engine::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 
 pub fn generate_key(
     key_type: &str,
@@ -22,6 +24,7 @@ pub fn generate_key(
         "ed25519" => generate_ed25519(output_path, public_path, format, password, no_encrypt, permissions),
         "rsa-2048" => generate_rsa(2048, output_path, public_path, format, password, no_encrypt, permissions),
         "rsa-4096" => generate_rsa(4096, output_path, public_path, format, password, no_encrypt, permissions),
+        "kyber-768" => generate_kyber(output_path, public_path, format, password, no_encrypt, permissions),
         _ => Err(Error::UnsupportedAlgorithm(key_type.to_string())),
     }
 }
@@ -195,6 +198,47 @@ fn generate_rsa(
     Ok(())
 }
 
+fn generate_kyber(
+    output_path: &str,
+    public_path: Option<&str>,
+    format: &str,
+    password: Option<String>,
+    no_encrypt: bool,
+    permissions: Option<&str>,
+) -> Result<()> {
+    use crate::pqc;
+    
+    let keypair = pqc::generate_keypair()?;
+    
+    let final_secret = if no_encrypt {
+        keypair.secret_key.to_vec()
+    } else if let Some(pw) = password {
+        encrypt_key_with_password(&keypair.secret_key, &pw)?
+    } else {
+        keypair.secret_key.to_vec()
+    };
+    
+    let encoded_secret = encode_key(&final_secret, format)?;
+    fs::write(output_path, encoded_secret)?;
+    
+    if let Some(pub_path) = public_path {
+        let encoded_public = encode_key(&keypair.public_key, format)?;
+        fs::write(pub_path, encoded_public)?;
+    }
+    
+    if let Some(perm) = permissions {
+        set_permissions(output_path, perm)?;
+    }
+    
+    println!("Kyber-768 key pair generated:");
+    println!("  Private key: {}", output_path);
+    if let Some(pub_path) = public_path {
+        println!("  Public key: {}", pub_path);
+    }
+    
+    Ok(())
+}
+
 fn derive_from_seed(seed: &[u8], key_size: usize) -> Result<Vec<u8>> {
     use sha3::{Sha3_256, Digest};
     let mut hasher = Sha3_256::new();
@@ -217,10 +261,10 @@ fn encode_key(key: &[u8], format: &str) -> Result<Vec<u8>> {
     match format {
         "raw" => Ok(key.to_vec()),
         "hex" => Ok(hex::encode(key).into_bytes()),
-        "base64" => Ok(base64::encode(key).into_bytes()),
+        "base64" => Ok(STANDARD.encode(key).into_bytes()),
         "pem" => {
             let pem = format!("-----BEGIN KEY-----\n{}\n-----END KEY-----", 
-                base64::encode(key));
+                STANDARD.encode(key));
             Ok(pem.into_bytes())
         }
         _ => Err(Error::InvalidParams(format!("Unknown format: {}", format))),
@@ -240,6 +284,8 @@ fn set_permissions(path: &str, perm_str: &str) -> Result<()> {
 }
 
 pub fn print_key_info(path: &str, verbose: bool) -> Result<()> {
+    use crate::pqc;
+    
     let data = fs::read(path)?;
     
     println!("Key file: {}", path);
@@ -254,6 +300,10 @@ pub fn print_key_info(path: &str, verbose: bool) -> Result<()> {
         println!("Probable type: symmetric key (256 bits)");
     } else if data.len() == 64 {
         println!("Probable type: Ed25519 private key");
+    } else if data.len() == pqc::PUBLIC_KEY_BYTES {
+        println!("Probable type: Kyber-768 public key");
+    } else if data.len() == pqc::SECRET_KEY_BYTES {
+        println!("Probable type: Kyber-768 secret key");
     }
     
     Ok(())
@@ -287,13 +337,13 @@ pub fn convert_key(input: &str, output: &str, from: &str, to: &str) -> Result<()
         "raw" => data,
         "hex" => hex::decode(&data)
             .map_err(|_| Error::InvalidFormat("Invalid hex".to_string()))?,
-        "base64" => base64::decode(&data)
+        "base64" => STANDARD.decode(&data)
             .map_err(|_| Error::InvalidFormat("Invalid base64".to_string()))?,
         "pem" => {
             let s = String::from_utf8_lossy(&data);
             let lines: Vec<&str> = s.lines().collect();
             if lines.len() >= 2 {
-                base64::decode(lines[1].trim())
+                STANDARD.decode(lines[1].trim())
                     .map_err(|_| Error::InvalidFormat("Invalid PEM".to_string()))?
             } else {
                 return Err(Error::InvalidFormat("Invalid PEM format".to_string()));

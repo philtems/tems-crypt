@@ -2,7 +2,8 @@ use crate::error::{Result, Error};
 use std::fs::File;
 use std::io::{Read, BufReader};
 use sha2::Digest;
-use sha3::Digest as Sha3Digest;
+use base64::engine::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 
 // Pour un seul algorithme en streaming
 pub fn hash_reader_single<R: Read>(
@@ -291,7 +292,7 @@ pub fn hash_data(
 pub fn format_hash(hash: &[u8], format: &str) -> String {
     match format {
         "hex" => hex::encode(hash),
-        "base64" => base64::encode(hash),
+        "base64" => STANDARD.encode(hash),
         "raw" => String::from_utf8_lossy(hash).to_string(),
         "json" => {
             if hash.len() <= 32 {
@@ -326,7 +327,7 @@ pub fn verify_hash(actual: &[u8], expected: &str, format: &str) -> Result<()> {
     let expected_bytes = match format {
         "hex" => hex::decode(expected)
             .map_err(|_| Error::Hash("Invalid hex format".to_string()))?,
-        "base64" => base64::decode(expected)
+        "base64" => STANDARD.decode(expected)
             .map_err(|_| Error::Hash("Invalid base64 format".to_string()))?,
         _ => expected.as_bytes().to_vec(),
     };
