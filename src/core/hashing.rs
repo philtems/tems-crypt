@@ -5,7 +5,50 @@ use sha2::Digest;
 use base64::engine::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 
-// Pour un seul algorithme en streaming
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HashResult {
+    pub algorithm: String,
+    pub digest: Vec<u8>,
+}
+
+impl HashResult {
+    pub fn new(algorithm: impl Into<String>, digest: Vec<u8>) -> Self {
+        Self {
+            algorithm: algorithm.into(),
+            digest,
+        }
+    }
+
+    pub fn hex(&self) -> String {
+        hex::encode(&self.digest)
+    }
+
+    pub fn base64(&self) -> String {
+        STANDARD.encode(&self.digest)
+    }
+
+    pub fn format_text(&self, format: &str) -> Result<String> {
+        match format {
+            "hex" => Ok(self.hex()),
+            "base64" => Ok(self.base64()),
+            "json" => Ok(format!("\"{}\"", self.hex())),
+            "raw" => Err(Error::InvalidParams(
+                "raw binary hash output cannot be represented as text".to_string(),
+            )),
+            other => Err(Error::InvalidParams(format!(
+                "unknown hash output format: {other}"
+            ))),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HashOutput {
+    Text(String),
+    Raw(Vec<u8>),
+}
+
+// For a single algorithm in streaming mode
 pub fn hash_reader_single<R: Read>(
     reader: &mut R,
     algorithm: &str,
@@ -95,7 +138,7 @@ pub fn hash_reader_single<R: Read>(
         }
         
         "pbkdf2-sha256" => {
-            // PBKDF2 a besoin de tout le contenu en mémoire
+            // PBKDF2 needs all content in memory
             let mut data = Vec::new();
             reader.read_to_end(&mut data)?;
             
@@ -112,7 +155,7 @@ pub fn hash_reader_single<R: Read>(
     }
 }
 
-// Pour plusieurs algorithmes en streaming
+// For multiple algorithms in streaming mode
 pub fn hash_reader_streaming<R: Read>(
     reader: &mut R,
     algorithms: &[&str],
@@ -121,7 +164,7 @@ pub fn hash_reader_streaming<R: Read>(
 ) -> Result<Vec<(String, Vec<u8>)>> {
     let mut results = Vec::new();
     
-    // Pour chaque algorithme qui n'est pas PBKDF2
+    // For each algorithm that is not PBKDF2
     let mut regular_algos = Vec::new();
     let mut pbkdf2_requested = false;
     
@@ -134,7 +177,7 @@ pub fn hash_reader_streaming<R: Read>(
     }
     
     if !regular_algos.is_empty() {
-        // Créer tous les hashers
+        // Create all hashers
         let mut hashers: Vec<Box<dyn Hasher>> = Vec::new();
         
         for &algo in &regular_algos {
@@ -143,7 +186,7 @@ pub fn hash_reader_streaming<R: Read>(
             }
         }
         
-        // Stream le contenu une seule fois pour tous les hashers
+        // Stream the content only once for all hashers
         let mut buffer = [0u8; 64 * 1024];
         loop {
             let n = reader.read(&mut buffer)?;
@@ -154,15 +197,15 @@ pub fn hash_reader_streaming<R: Read>(
             }
         }
         
-        // Récupérer les résultats
+        // Collect the results
         for mut hasher in hashers {
             results.push((hasher.name().to_string(), hasher.finalize()));
         }
     }
     
-    // Si PBKDF2 est demandé, on doit tout lire
+    // If PBKDF2 is requested, everything must be read
     if pbkdf2_requested {
-        // Pour PBKDF2, on a besoin de tout le contenu
+        // For PBKDF2, all content is needed
         let mut data = Vec::new();
         reader.read_to_end(&mut data)?;
         
@@ -178,14 +221,14 @@ pub fn hash_reader_streaming<R: Read>(
     Ok(results)
 }
 
-// Trait pour uniformiser les hashers
+// Trait to unify hashers
 trait Hasher: Send {
     fn update(&mut self, data: &[u8]);
     fn finalize(&mut self) -> Vec<u8>;
     fn name(&self) -> &'static str;
 }
 
-// Implémentations pour chaque algorithme
+// Implementations for each algorithm
 struct Blake3Hasher(blake3::Hasher);
 
 impl Hasher for Blake3Hasher {
@@ -263,7 +306,7 @@ fn create_hasher(algo: &str, salt: &[u8]) -> Result<Option<Box<dyn Hasher>>> {
             }
             Ok(Some(Box::new(Xxh3Hasher(hasher))))
         }
-        "pbkdf2-sha256" => Ok(None), // Traité séparément
+        "pbkdf2-sha256" => Ok(None), // Handled separately
         _ => Err(Error::UnsupportedAlgorithm(algo.to_string())),
     }
 }
@@ -289,72 +332,197 @@ pub fn hash_data(
     hash_reader_single(&mut reader, algorithm, salt, iterations)
 }
 
-pub fn format_hash(hash: &[u8], format: &str) -> String {
+pub fn hash_reader_single_result<R: Read>(
+    reader: &mut R,
+    algorithm: &str,
+    salt: &[u8],
+    iterations: Option<u32>,
+) -> Result<HashResult> {
+    Ok(HashResult::new(
+        algorithm,
+        hash_reader_single(reader, algorithm, salt, iterations)?,
+    ))
+}
+
+pub fn hash_reader_streaming_results<R: Read>(
+    reader: &mut R,
+    algorithms: &[&str],
+    salt: &[u8],
+    iterations: Option<u32>,
+) -> Result<Vec<HashResult>> {
+    Ok(hash_reader_streaming(reader, algorithms, salt, iterations)?
+        .into_iter()
+        .map(|(algorithm, digest)| HashResult::new(algorithm, digest))
+        .collect())
+}
+
+pub fn hash_file_result(
+    path: &str,
+    algorithm: &str,
+    salt: &[u8],
+    iterations: Option<u32>,
+) -> Result<HashResult> {
+    Ok(HashResult::new(
+        algorithm,
+        hash_file(path, algorithm, salt, iterations)?,
+    ))
+}
+
+pub fn format_single_result(result: &HashResult, format: &str) -> Result<HashOutput> {
     match format {
-        "hex" => hex::encode(hash),
-        "base64" => STANDARD.encode(hash),
-        "raw" => String::from_utf8_lossy(hash).to_string(),
-        "json" => {
-            if hash.len() <= 32 {
-                format!("\"{}\"", hex::encode(hash))
-            } else {
-                format!("\"{}...\"", &hex::encode(&hash[..16]))
-            }
-        }
-        _ => hex::encode(hash),
+        "raw" => Ok(HashOutput::Raw(result.digest.clone())),
+        "json" => Ok(HashOutput::Text(format!(
+            "{{\"{}\":\"{}\"}}",
+            result.algorithm,
+            result.hex()
+        ))),
+        "hex" | "base64" => Ok(HashOutput::Text(result.format_text(format)?)),
+        other => Err(Error::InvalidParams(format!(
+            "unknown hash output format: {other}"
+        ))),
     }
 }
 
-pub fn format_multiple_results(results: &[(String, Vec<u8>)], format: &str) -> String {
+pub fn format_multiple_results(results: &[HashResult], format: &str) -> Result<HashOutput> {
     match format {
+        "raw" => {
+            if results.len() == 1 {
+                Ok(HashOutput::Raw(results[0].digest.clone()))
+            } else {
+                Err(Error::InvalidParams(
+                    "raw format cannot be used with multiple hash algorithms".to_string(),
+                ))
+            }
+        }
         "json" => {
             let mut json = String::from("{");
-            for (i, (algo, hash)) in results.iter().enumerate() {
-                if i > 0 { json.push_str(","); }
-                json.push_str(&format!("\"{}\":\"{}\"", algo, hex::encode(hash)));
+            for (index, result) in results.iter().enumerate() {
+                if index > 0 {
+                    json.push(',');
+                }
+                json.push_str(&format!(
+                    "\"{}\":\"{}\"",
+                    result.algorithm,
+                    result.hex()
+                ));
             }
-            json.push_str("}");
-            json
+            json.push('}');
+            Ok(HashOutput::Text(json))
         }
-        _ => results.iter()
-            .map(|(algo, hash)| format!("{}:{}", algo, format_hash(hash, format)))
-            .collect::<Vec<_>>()
-            .join(" "),
+        "hex" | "base64" => Ok(HashOutput::Text(
+            results
+                .iter()
+                .map(|result| {
+                    Ok(format!(
+                        "{}:{}",
+                        result.algorithm,
+                        result.format_text(format)?
+                    ))
+                })
+                .collect::<Result<Vec<_>>>()?
+                .join(" "),
+        )),
+        other => Err(Error::InvalidParams(format!(
+            "unknown hash output format: {other}"
+        ))),
     }
 }
 
 pub fn verify_hash(actual: &[u8], expected: &str, format: &str) -> Result<()> {
+    let expected_trimmed = expected.trim();
     let expected_bytes = match format {
-        "hex" => hex::decode(expected)
-            .map_err(|_| Error::Hash("Invalid hex format".to_string()))?,
-        "base64" => STANDARD.decode(expected)
-            .map_err(|_| Error::Hash("Invalid base64 format".to_string()))?,
-        _ => expected.as_bytes().to_vec(),
+        "hex" => hex::decode(expected_trimmed).map_err(|_| {
+            Error::Hash(format!("Invalid hexadecimal hash value: '{expected_trimmed}'"))
+        })?,
+        "base64" => STANDARD.decode(expected_trimmed).map_err(|_| {
+            Error::Hash(format!("Invalid base64 hash value: '{expected_trimmed}'"))
+        })?,
+        other => {
+            return Err(Error::Hash(format!(
+                "hash verification is only supported with hex or base64 format, not '{other}'"
+            )))
+        }
     };
-    
+
     if actual == expected_bytes.as_slice() {
         Ok(())
     } else {
-        Err(Error::Hash("Hash mismatch".to_string()))
+        let actual_hex = hex::encode(actual);
+        let expected_hex = hex::encode(&expected_bytes);
+        Err(Error::Hash(format!(
+            "Hash mismatch: expected {expected_hex}, computed {actual_hex}"
+        )))
     }
 }
 
-pub fn output_results(results: &[(String, Vec<Vec<u8>>)], format: &str, output: Option<&str>) -> Result<()> {
-    let mut output_str = String::new();
-    
-    for (name, hashes) in results {
-        output_str.push_str(&format!("{}:\n", name));
-        for (i, hash) in hashes.iter().enumerate() {
-            output_str.push_str(&format!("  Algo {}: {}\n", i + 1, format_hash(hash, format)));
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn raw_format_preserves_arbitrary_binary_digest() {
+        let result = HashResult::new("test", vec![0x00, 0xff, 0x80, 0x0a]);
+        match format_single_result(&result, "raw").unwrap() {
+            HashOutput::Raw(bytes) => assert_eq!(bytes, vec![0x00, 0xff, 0x80, 0x0a]),
+            HashOutput::Text(_) => panic!("expected raw output"),
+        }
+        let results = vec![result.clone(), HashResult::new("other", vec![1, 2])];
+        assert!(format_multiple_results(&results, "raw").is_err());
+    }
+
+    #[test]
+    fn json_format_is_complete_and_consistent() {
+        let digest = vec![0xAB; 64];
+        let result = HashResult::new("sha3-512", digest.clone());
+        match format_single_result(&result, "json").unwrap() {
+            HashOutput::Text(text) => {
+                assert_eq!(text, format!("{{\"sha3-512\":\"{}\"}}", hex::encode(&digest)));
+                assert!(!text.contains("..."));
+            }
+            HashOutput::Raw(_) => panic!("expected textual output"),
+        }
+        let multiple = vec![
+            HashResult::new("blake3", vec![1, 2]),
+            HashResult::new("sha256", vec![3, 4]),
+        ];
+        match format_multiple_results(&multiple, "json").unwrap() {
+            HashOutput::Text(text) => {
+                assert_eq!(text, "{\"blake3\":\"0102\",\"sha256\":\"0304\"}")
+            }
+            HashOutput::Raw(_) => panic!("expected textual output"),
         }
     }
-    
-    if let Some(output_path) = output {
-        std::fs::write(output_path, output_str)?;
-    } else {
-        print!("{}", output_str);
+
+    #[test]
+    fn streaming_results_match_single_results() {
+        let data = b"streaming hash test data";
+        let mut single = Cursor::new(data.as_slice());
+        let single_hashes: Vec<HashResult> = ["blake3", "sha256"]
+            .iter()
+            .map(|algorithm| {
+                let mut reader = Cursor::new(data.as_slice());
+                hash_reader_single_result(&mut reader, algorithm, b"salt", None).unwrap()
+            })
+            .collect();
+        let mut multi = Cursor::new(data.as_slice());
+        let multi_hashes =
+            hash_reader_streaming_results(&mut multi, &["blake3", "sha256"], b"salt", None).unwrap();
+        assert_eq!(single_hashes, multi_hashes);
+        let _ = &mut single;
     }
-    
-    Ok(())
+
+    #[test]
+    fn verify_hash_handles_hex_base64_and_rejects_other_formats() {
+        let digest = vec![0xde, 0xad, 0xbe, 0xef];
+        verify_hash(&digest, &hex::encode(&digest), "hex").unwrap();
+        verify_hash(&digest, "3q2+7w==", "base64").unwrap();
+        let hex_error = verify_hash(&digest, "00", "hex").unwrap_err();
+        assert!(matches!(hex_error, Error::Hash(message) if message.contains("mismatch")));
+        assert!(verify_hash(&digest, "zz", "hex").is_err());
+        assert!(verify_hash(&digest, "not-base64", "base64").is_err());
+        assert!(verify_hash(&digest, "deadbeef", "raw").is_err());
+        assert!(verify_hash(&digest, "\"deadbeef\"", "json").is_err());
+    }
 }
 

@@ -1,296 +1,859 @@
-# TEMS-CRYPT
+# TEMS-CRYPT User Manual
 
-**Version 1.1.0**\
-*Secure Encryption, Compression & Hashing*
+> **Note:** this document is the old user manual for version 1.0.0 and is no longer up to date
+> (`.tcrypt` v2 format, `TKEY` key container, default GUI mode, `--console`,
+> certificates, signatures, etc.). See the current documentation in:
+> - [`docs/USAGE.md`](docs/USAGE.md) — usage and commands;
+> - [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — architecture and development;
+> - [`docs/ROADMAP.md`](docs/ROADMAP.md) — roadmap and progress.
 
-Welcome to **tems-crypt**, a robust command-line tool designed to protect your files using state-of-the-art cryptography. Whether you need to encrypt a single secret document, archive an entire directory, verify a file's integrity, or prepare for future threats with post‑quantum algorithms, tems‑crypt gives you the power.
+**Version 1.0.0** \| **Website:** [https://www.tems.be](https://www.tems.be/)
 
-This manual focuses on *how* to use the application and *why* its algorithms work. You will not find installation or compilation instructions here --- only the art of cryptographic file management.
+## Table of Contents
 
-## 1. Quick Overview of Commands
+1.  Introduction
+2.  Commands Overview
+3.  Encryption Command
+4.  Decryption Command
+5.  Hash Command
+6.  Key Management
+7.  File Information Command
+8.  Integrity Verification
+9.  Benchmark Command
+10. Algorithms Reference
+11. Usage Examples
 
-  -------------------- ------------------------------------------
-  *encrypt*            Encrypt a file or directory
-  *decrypt*            Decrypt a *.tcrypt* file or directory
-  *hash*               Compute cryptographic hashes
-  *key*                Generate and manage keys
-  *info*               Display metadata of an encrypted file
-  *verify*             Check the integrity of an encrypted file
-  *benchmark*          Measure performance of algorithms
-  *help* / *version*   Show usage or version information
-  -------------------- ------------------------------------------
+## Introduction
 
-## 2. Encryption & Decryption
+**tems-crypt** is a comprehensive cryptographic tool for encrypting, compressing, and hashing files. It supports both symmetric and asymmetric encryption, multiple compression algorithms, various hash functions, and advanced key derivation functions (KDF). The application can process single files or entire directories recursively.
 
-### 2.1 Symmetric Encryption (Password or Key‑file)
+### Key Features
 
-**Use case:** You want to protect a file with a password you can remember.
+-   **Symmetric Encryption**: AES-256-GCM, ChaCha20-Poly1305
+-   **Asymmetric Encryption**: X25519 (key exchange), Ed25519 (signatures), RSA-2048/4096
+-   **Compression**: Gzip, Zstandard, LZMA2 (XZ)
+-   **Hashing**: BLAKE3, SHA-256, SHA3-256, SHA3-512, xxHash3
+-   **Key Derivation**: Argon2, PBKDF2
+-   **Password/Key File Authentication**
+-   **Directory Encryption/Decryption**
+-   **File Metadata Preservation** (permissions, timestamps)
 
-**Algorithms available:**
+## Commands Overview
 
--   *aes-256-gcm* (default) -- Authenticated encryption, very fast on modern CPUs.
--   *chacha20* -- Excellent for mobile or embedded devices, side‑channel resistant.
 
-**Example -- encrypt a file with password prompt:**
+tems-crypt \<COMMAND\> \[OPTIONS\]
+
+COMMANDS:
+
+encrypt Encrypt a file or directory
+
+decrypt Decrypt a file or directory
+
+hash Calculate hash(es)
+
+key Key management
+
+info Display information about a .tcrypt file
+
+verify Verify integrity
+
+benchmark Run performance benchmarks
+
+help Show help
+
+version Show version information
+
+## Encryption Command
+
+### Syntax
+
+
+tems-crypt encrypt -i \<input\> -o \<output\> \[OPTIONS\]
+
+### Required Arguments
+
+  -------------------------- ------------------------------------------------------------
+  *-i, \--input \<path\>*    Input file or directory to encrypt
+  *-o, \--output \<path\>*   Output file or directory (*.tcrypt* extension recommended)
+  -------------------------- ------------------------------------------------------------
+
+### Authentication Options
+
+  ----------------------------- -----------------------------------------
+  *-p, \--password \<pass\>*    Password (not recommended for scripts)
+  *\--ask-password*             Securely prompt for password
+  *\--password-file \<file\>*   Read password from file
+  *\--password-env \<var\>*     Read password from environment variable
+  *\--key-file \<file\>*        Use key file for encryption
+  *\--key-stdin*                Read key from standard input
+  ----------------------------- -----------------------------------------
+
+### Encryption Algorithm Options
+
+  ------------------------------ ----------------------------------------------------------
+  *-s, \--symmetric \<algo\>*    Symmetric algorithm: *aes-256-gcm* (default), *chacha20*
+  *-a, \--asymmetric \<algo\>*   Asymmetric algorithm: *x25519*, *ed25519*
+  *\--recipient \<file\>*        Recipient\'s public key file (for asymmetric encryption)
+  ------------------------------ ----------------------------------------------------------
+
+### Compression Options
+
+  ------------------------------- ---------------------------------------------------
+  *-c, \--compression \<algo\>*   Compression: *gz*, *zstd*, *xz*, *none* (default)
+  *\--compress-level \<n\>*       Compression level (1-19, default: 6)
+  ------------------------------- ---------------------------------------------------
+
+**Compression Level Notes:**
+
+-   **Gzip (gz)**: Levels 1-9 (fastest to best compression)
+-   **Zstandard (zstd)**: Levels 1-19 (higher = better compression, slower)
+-   **XZ (xz)**: Levels 1-9 (highest compression ratio, slower)
+
+### Key Derivation Options
+
+  ---------------------------- ---------------------------------------------------------
+  *\--kdf \<algo\>*            KDF: *argon2* (default), *pbkdf2*
+  *\--kdf-params \<params\>*   KDF parameters (e.g., *\"m=19456,t=2,p=1\"* for Argon2)
+  ---------------------------- ---------------------------------------------------------
+
+### Integrity Options
+
+  ------------------------- ----------------------------------------------------
+  *\--integrity \<algo\>*   Integrity hash: *blake3* (default), *sha3*, *none*
+  ------------------------- ----------------------------------------------------
+
+### File Handling Options
+
+  -------------------------- -----------------------------------------------------
+  *\--preserve-mode*         Preserve file permissions (Unix only)
+  *\--preserve-timestamps*   Preserve file modification times
+  *\--remove-original*       Delete original file(s) after successful encryption
+  *\--include-hidden*        Include hidden files (dot files) when recursing
+  *\--progress*              Show encryption progress
+  *-r, \--recursive*         Process directories recursively
+  -------------------------- -----------------------------------------------------
+
+### Directory Encryption Behavior
+
+When encrypting a directory with *\--recursive*, tems-crypt:
+
+1.  Recursively walks through all files in the directory
+2.  Preserves the directory structure in the output location
+3.  Encrypts each file individually with a *.tcrypt* extension
+4.  Optionally preserves metadata and timestamps per file
+
+## Decryption Command
+
+### Syntax
+
+
+tems-crypt decrypt -i \<input.tcrypt\> -o \<output\> \[OPTIONS\]
+
+### Required Arguments
+
+  -------------------------- -----------------------------------
+  *-i, \--input \<path\>*    Input *.tcrypt* file or directory
+  *-o, \--output \<path\>*   Output file or directory
+  -------------------------- -----------------------------------
+
+### Authentication Options
+
+  ----------------------------- -----------------------------------------
+  *-p, \--password \<pass\>*    Password
+  *\--ask-password*             Securely prompt for password
+  *\--password-file \<file\>*   Read password from file
+  *\--password-env \<var\>*     Read password from environment variable
+  *\--key-file \<file\>*        Use key file for decryption
+  *\--key-stdin*                Read key from standard input
+  *\--private-key \<file\>*     Private key for asymmetric decryption
+  ----------------------------- -----------------------------------------
+
+### Decryption Options
+
+  ------------------------- ----------------------------------------------------------
+  *\--no-decompress*        Do not automatically decompress (output compressed data)
+  *\--verify-integrity*     Verify file integrity after decryption
+  *\--restore-mode*         Restore original file permissions
+  *\--restore-timestamps*   Restore original timestamps
+  *\--remove-encrypted*     Delete encrypted file(s) after successful decryption
+  *\--progress*             Show decryption progress
+  *\--no-clobber*           Do not overwrite existing files
+  ------------------------- ----------------------------------------------------------
+
+## Hash Command
+
+### Syntax
+
+
+tems-crypt hash -i \<file\> \[OPTIONS\]
+
+### Input Options
+
+  ------------------------- ---------------------------------------------------------
+  *-i, \--input \<file\>*   File to hash (use *-* or *\--stdin* for standard input)
+  *\--stdin*                Read from standard input
+  ------------------------- ---------------------------------------------------------
+
+### Algorithm Options
+
+  ----------------------------- ---------------------------------------------------------------------------------------
+  *-a, \--algorithm \<algo\>*   Single algorithm: *blake3*, *sha256*, *sha3-256*, *sha3-512*, *xxh3*, *pbkdf2-sha256*
+  *\--algorithms \<list\>*      Comma-separated list of algorithms (e.g., *blake3,sha256,xxh3*)
+  ----------------------------- ---------------------------------------------------------------------------------------
+
+### Output Options
+
+  ------------------------ ---------------------------------------------------------
+  *\--output \<file\>*     Write hash to file instead of stdout
+  *\--format \<format\>*   Output format: *hex* (default), *base64*, *raw*, *json*
+  ------------------------ ---------------------------------------------------------
+
+### Salt and Iterations
+
+  ------------------------- ------------------------------------------------
+  *\--salt \<salt\>*        Salt value for keyed hashing
+  *\--salt-file \<file\>*   Read salt from file
+  *\--iterations \<n\>*     Iteration count (for PBKDF2, default: 100,000)
+  ------------------------- ------------------------------------------------
+
+### Verification
+
+  --------------------- ------------------------------------
+  *\--check \<hash\>*   Verify hash against expected value
+  --------------------- ------------------------------------
+
+### Recursive Options
+
+  --------------------- -----------------------------------------
+  *-r, \--recursive*    Hash all files in directory recursively
+  *\--include-hidden*   Include hidden files when recursing
+  --------------------- -----------------------------------------
+
+### Available Hash Algorithms
+
+  ----------------- ---------- ----------------------------------------
+  *blake3*          256 bits   High-speed cryptographic hash, default
+  *sha256*          256 bits   SHA-2 family, widely compatible
+  *sha3-256*        256 bits   SHA-3 family, Keccak-based
+  *sha3-512*        512 bits   SHA-3 family, larger output
+  *xxh3*            64 bits    Non-cryptographic, extremely fast
+  *pbkdf2-sha256*   256 bits   Password-based KDF, key stretching
+  ----------------- ---------- ----------------------------------------
+
+**Streaming Behavior:**\
+Hash functions process data in 64 KB chunks, making them memory-efficient for large files (except PBKDF2, which requires the entire input in memory).
+
+## Key Management
+
+The *key* command provides comprehensive key generation and management capabilities.
+
+### Generate Key
+
+#### Syntax
+
+
+tems-crypt key generate \[OPTIONS\]
+
+#### Key Type Options
+
+  -------------------- -------------------------------------------------------------------------------
+  *\--type \<type\>*   *aes-128*, *aes-256*, *chacha20*, *x25519*, *ed25519*, *rsa-2048*, *rsa-4096*
+  -------------------- -------------------------------------------------------------------------------
+
+#### File Options
+
+  ---------------------- -----------------------------------------------
+  *\--output \<file\>*   Output file for private/secret key (required)
+  *\--public \<file\>*   Output file for public key (asymmetric only)
+  ---------------------- -----------------------------------------------
+
+#### Format Options
+
+  ------------------------ -----------------------------------------
+  *\--format \<format\>*   *raw* (default), *pem*, *hex*, *base64*
+  ------------------------ -----------------------------------------
+
+#### Seed and Protection
+
+  ------------------------------------ --------------------------------------------------------
+  *\--seed-from-password \<phrase\>*   Generate key from seed phrase (deterministic)
+  *\--encrypt*                         Protect the key with a password
+  *\--ask-password*                    Prompt for password interactively
+  *\--no-encrypt*                      Do not protect the key
+  *\--permissions \<mode\>*            Set file permissions (e.g., *600* for read-write only)
+  ------------------------------------ --------------------------------------------------------
+
+#### Key Type Details
+
+**Symmetric Keys:**
+
+-   *aes-128*: 16 bytes (128 bits)
+-   *aes-256*: 32 bytes (256 bits)
+-   *chacha20*: 32 bytes (256 bits)
+
+**Asymmetric Key Pairs:**
+
+-   *x25519*: 32-byte private key + 32-byte public key (Elliptic Curve Diffie-Hellman)
+-   *ed25519*: 32-byte private key + 32-byte public key (Edwards-curve Digital Signature Algorithm)
+-   *rsa-2048*: 2048-bit RSA key pair (for legacy compatibility)
+-   *rsa-4096*: 4096-bit RSA key pair (higher security, slower)
+
+### Key Info
+
+#### Syntax
+
+
+tems-crypt key info \--key-file \<file\> \[\--verbose\]
+
+Displays information about a key file:
+
+-   File size
+-   First bytes (with *\--verbose*)
+-   Type detection based on length
+
+### Key Fingerprint
+
+#### Syntax
+
+
+tems-crypt key fingerprint \--key-file \<file\> \[\--algorithm \<algo\>\]
+
+Calculates a cryptographic fingerprint (hash) of the key.\
+Default algorithm: *blake3*. Alternatives: *sha256*.
+
+### Key Convert
+
+#### Syntax
+
+
+tems-crypt key convert \--input \<file\> \--output \<file\> \--from \<format\> \--to \<format\>
+
+Converts keys between different encoding formats.
+
+**Supported Formats:**
+
+-   *raw*: Raw binary bytes
+-   *hex*: Hexadecimal encoding (e.g., *deadbeef\...*)
+-   *base64*: Base64 encoding
+-   *pem*: PEM format with BEGIN/END markers
+
+## File Information Command
+
+### Syntax
+
+
+tems-crypt info -i \<file.tcrypt\> \[\--verbose\]
+
+Displays metadata from a *.tcrypt* encrypted file without decrypting the content.
+
+### Information Displayed
+
+  --------------- ----------------------------------------------
+  Magic           File signature (*TCRYPT01*)
+  Version         Format version (1)
+  Created         Creation timestamp
+  Algorithm       Encryption algorithm used
+  Original size   Unencrypted file size
+  Header size     Size of the metadata header
+  Original name   Original filename
+  Compression     Compression algorithm and level
+  Recipients      Number of recipients (asymmetric encryption)
+  --------------- ----------------------------------------------
+
+With *\--verbose*:
+
+-   Original hash values
+-   Detailed recipient information
+
+## Integrity Verification
+
+### Syntax
+
+
+tems-crypt verify -i \<file.tcrypt\> \--key-file \<file\>
+
+Verifies the integrity of an encrypted file by:
+
+1.  Reading the header and ciphertext
+2.  Deriving the decryption key (requires key file)
+3.  Decrypting the data
+4.  Comparing the stored hash with the computed hash
+
+**Exit codes:**
+
+-   *0*: Integrity verified successfully
+-   *1*: Verification failed or error occurred
+
+## Benchmark Command
+
+### Syntax
+
+
+tems-crypt benchmark \[\--algorithms \<list\>\] \[\--data-size \<size\>\]
+
+Runs performance benchmarks for cryptographic and hashing algorithms.
+
+  -------------------------- ---------------------------------------------------------------------------
+  *\--algorithms \<list\>*   Comma-separated list (default: *aes-256-gcm,chacha20,blake3,sha256,xxh3*)
+  *\--data-size \<size\>*    Test data size in bytes (default: 104,857,600 = 100 MB)
+  -------------------------- ---------------------------------------------------------------------------
+
+### Example Output
+
+
+tems-crypt 1.0.0 benchmark - Philippe TEMESI https://www.tems.be 2026
+
+Algorithms: aes-256-gcm,chacha20,blake3,sha256,xxh3
+
+Data size: 100 MB
+
+\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\--
+
+AES-256-GCM: 245ms for 100 MB
+
+ChaCha20: 312ms for 100 MB
+
+BLAKE3: 89ms for 100 MB
+
+SHA-256: 187ms for 100 MB
+
+xxHash3: 45ms for 100 MB
+
+## Algorithms Reference
+
+### Symmetric Encryption Algorithms
+
+  ----------------------- ---------- ---------- --------------- ------------------------------------
+  **AES-256-GCM**         32 bytes   12 bytes   Built-in AEAD   Excellent, hardware acceleration
+  **ChaCha20-Poly1305**   32 bytes   12 bytes   Built-in AEAD   Excellent on software-only systems
+  ----------------------- ---------- ---------- --------------- ------------------------------------
+
+**Selection Guide:**
+
+-   Use **AES-256-GCM** for hardware-accelerated environments (most modern CPUs)
+-   Use **ChaCha20-Poly1305** for embedded systems or where AES acceleration is unavailable
+
+### Key Derivation Functions (KDF)
+
+  ------------ --------------------------------------- ----------------------------------------------- ---------------------------
+  **Argon2**   Memory (m), Time (t), Parallelism (p)   High (winner of Password Hashing Competition)   Password-based encryption
+  **PBKDF2**   Iterations                              Moderate (resistant to brute-force)             Legacy compatibility
+  ------------ --------------------------------------- ----------------------------------------------- ---------------------------
+
+**Argon2 Parameters Format:** *\"m=19456,t=2,p=1\"*
+
+-   *m*: Memory in KiB (higher = more resistant to GPU attacks)
+-   *t*: Time iterations (higher = slower, more secure)
+-   *p*: Parallelism threads
+
+### Compression Algorithms
+
+  ---------------------- ----------- ----------- -------------------------------------------
+  **None**               0%          Fastest     Already compressed files (images, videos)
+  **Gzip (gz)**          Moderate    Fast        General purpose, widely compatible
+  **Zstandard (zstd)**   High        Very Fast   Modern compression, good balance
+  **XZ (xz)**            Very High   Slow        Maximum compression, archives
+  ---------------------- ----------- ----------- -------------------------------------------
+
+**Compression Guideline:**
+
+-   Text files, logs, source code: Use *zstd* or *xz*
+-   Images (JPEG/PNG), videos, already compressed: Use *none*
+-   Cross-platform compatibility: Use *gz*
+-   Maximum size reduction: Use *xz* (but expect slower speeds)
+
+### Hash Algorithms
+
+  -------------- ----- ---------------- ----------------------
+  **BLAKE3**     Yes   Very Fast        High (256 bits)
+  **SHA-256**    Yes   Moderate         High (256 bits)
+  **SHA3-256**   Yes   Moderate         High (256 bits)
+  **SHA3-512**   Yes   Slower           Very High (512 bits)
+  **xxHash3**    No    Extremely Fast   N/A (checksum only)
+  -------------- ----- ---------------- ----------------------
+
+**Selection Guide:**
+
+-   **BLAKE3**: Default choice for integrity verification (fastest secure hash)
+-   **SHA-256**: Standard choice for compatibility
+-   **SHA3-512**: When larger output size is needed
+-   **xxHash3**: Non-cryptographic checksums, data deduplication
+
+## Usage Examples
+
+### Basic File Encryption
+
+
+\# Encrypt a file with password prompt
 
 tems-crypt encrypt -i secret.txt -o secret.tcrypt \--ask-password
 
-**Example -- encrypt a whole directory recursively, preserving file permissions:**
+\# Encrypt with key file
 
-tems-crypt encrypt -i documents/ -o backup.tcrypt \--recursive \--preserve-mode \--key-file my.key
+tems-crypt encrypt -i document.pdf -o document.tcrypt \--key-file backup.key
 
-**Example -- encrypt, compress with Zstandard, then delete the original:**
+\# Encrypt and delete original
 
-tems-crypt encrypt -i largefile.dat -o large.tcrypt \--compression zstd \--compress-level 12 \--remove-original \--ask-password
+tems-crypt encrypt -i photo.jpg -o photo.tcrypt \--key-file key.bin \--remove-original
 
-**Decrypting:**
+### Encryption with Compression
 
-tems-crypt decrypt -i secret.tcrypt -o restored.txt \--ask-password
 
-### 2.2 Asymmetric Encryption (Public Key)
+\# Best compression (slow, smallest output)
 
-**Use case:** Someone sends you their public key, and you encrypt a file so that only they (with their private key) can decrypt it.
+tems-crypt encrypt -i largefile.dat -o large.tcrypt \--compression xz \--compress-level 9 \--ask-password
 
-**Algorithms:**
+\# Fast compression with Zstandard
 
--   *x25519* -- Elliptic curve Diffie‑Hellman, used for key exchange.
--   *ed25519* -- Digital signatures, also used for authentication.
+tems-crypt encrypt -i logs.txt -o logs.tcrypt \--compression zstd \--compress-level 3 \--ask-password
 
-**Example -- encrypt for a recipient using their public key:**
+\# Standard Gzip compatibility
 
-tems-crypt encrypt -i confidential.pdf -o for_alice.tcrypt \--asymmetric x25519 \--recipient alice_pub.key
+tems-crypt encrypt -i data.csv -o data.tcrypt \--compression gz \--ask-password
 
-**Decrypt with your private key:**
+### Directory Encryption
 
-tems-crypt decrypt -i for_alice.tcrypt -o confidential.pdf \--private-key alice_priv.key
 
-## 3. Post‑Quantum Cryptography (Kyber‑768)
+\# Encrypt entire directory recursively
 
-### Why post‑quantum?
+tems-crypt encrypt -i documents/ -o documents.tcrypt \--recursive \--ask-password
 
-Today's encryption (RSA, ECC) is secure against classical computers. However, a future quantum computer could break them in minutes. Kyber is a **lattice‑based** algorithm that resists both classical and quantum attacks. tems‑crypt integrates **Kyber‑768** (NIST standard) in a **hybrid mode** together with a classical symmetric cipher.
+\# Encrypt directory with hidden files included
 
-### How hybrid Kyber encryption works
+tems-crypt encrypt -i project/ -o project.tcrypt \--recursive \--include-hidden \--key-file key.bin
 
-1.  The sender generates a random ephemeral key pair.
-2.  Using the recipient's Kyber public key, the sender **encapsulates** a shared secret → produces a ciphertext (Kyber‑CT).
-3.  That shared secret is mixed with a salt to derive a symmetric key.
-4.  The actual file is encrypted with AES‑256‑GCM or ChaCha20 using that key.
-5.  The Kyber ciphertext is stored alongside the encrypted data.
+\# Encrypt directory and preserve metadata
 
-The recipient uses their Kyber **private key** to decapsulate the shared secret and recover the symmetric key.
+tems-crypt encrypt -i backup/ -o backup.tcrypt \--recursive \--preserve-mode \--preserve-timestamps \--key-file key.bin
 
-### Example -- Kyber hybrid encryption (post‑quantum safe)
+### Decryption
 
-**1. Generate a Kyber key pair (PEM format for readability):**
 
-tems-crypt key generate \--type kyber-768 \--output kyber_secret.pem \--public kyber_public.pem \--format pem
+\# Decrypt a single file
 
-**2. Encrypt a file for post‑quantum security:**
+tems-crypt decrypt -i secret.tcrypt -o secret.txt \--ask-password
 
-tems-crypt encrypt -i topsecret.docx -o topsecret.tcrypt \--kyber-hybrid \--recipient-kyber kyber_public.pem \--symmetric aes-256-gcm
+\# Decrypt directory
 
-**3. Decrypt using the Kyber private key:**
+tems-crypt decrypt -i documents.tcrypt -o documents/ \--key-file key.bin
 
-tems-crypt decrypt -i topsecret.tcrypt -o topsecret.docx \--kyber-hybrid \--private-kyber kyber_secret.pem
+\# Decrypt without overwriting existing files
 
-> **Historical note:** Kyber was selected by NIST in 2022 as the primary key‑encapsulation mechanism (KEM) for post‑quantum standardization. Its security is based on the Module‑LWE problem, believed to be hard even for quantum computers.
+tems-crypt decrypt -i data.tcrypt -o data.txt \--key-file key.bin \--no-clobber
 
-## 4. Hashing & Integrity Verification
+\# Decrypt and verify integrity
 
-Hashes are **one‑way fingerprints** of your data. They do not encrypt -- they prove that a file has not been altered.
+tems-crypt decrypt -i important.tcrypt -o important.txt \--key-file key.bin \--verify-integrity \--progress
 
-### Supported hash algorithms
+### Hashing
 
-  ------------ ---------- ---------------- ----------------------------------------
-  *blake3*     256 bits   Very fast        Default, parallelizable, keyed hashing
-  *sha256*     256 bits   Medium           Legacy compatibility
-  *sha3-256*   256 bits   Medium           Modern sponge‑based standard
-  *sha3-512*   512 bits   Slower           Highest security
-  *xxh3*       64 bits    Extremely fast   Non‑cryptographic checksums
-  ------------ ---------- ---------------- ----------------------------------------
 
-> **History:** SHA‑2 (2001) replaced the broken SHA‑1. SHA‑3 (2015) introduced the Keccak sponge function. BLAKE3 (2020) is the fastest cryptographic hash, based on the ChaCha stream cipher.
+\# Single hash of a file
 
-### Examples
+tems-crypt hash -i file.bin -a blake3
 
-**Compute a simple BLAKE3 hash:**
+\# Multiple algorithms at once
 
-tems-crypt hash -i document.pdf -a blake3
+tems-crypt hash -i document.pdf \--algorithms blake3,sha256,xxh3 \--format json
 
-**Hash with multiple algorithms at once (streaming, no extra disk reads):**
+\# Hash from standard input
 
-tems-crypt hash -i large.iso \--algorithms blake3,sha256,xxh3 \--format json
+echo \"hello world\" \| tems-crypt hash \--stdin -a sha256
 
-**Hash from standard input (useful in pipelines):**
+\# Verify a hash
 
-echo \"Hello world\" \| tems-crypt hash \--stdin -a sha3-512
+tems-crypt hash -i file.txt -a sha256 \--check \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"
 
-**Verify a hash:**
+\# Hash with salt (for password verification)
 
-tems-crypt hash -i file.txt -a sha256 \--check aabbccdd\... \# returns ✓ if matches
+tems-crypt hash -i password.txt -a pbkdf2-sha256 \--salt random_salt \--iterations 100000
 
-### Salted hashes (for passwords or key derivation)
+### Key Generation
 
-You can add a salt to prevent rainbow table attacks:
 
-tems-crypt hash -i secret.txt -a pbkdf2-sha256 \--salt my_salt.bin \--iterations 200000
+\# Generate AES-256 symmetric key (unprotected)
 
-## 5. Key Management
+tems-crypt key generate \--type aes-256 \--output key.bin \--no-encrypt \--format raw
 
-tems‑crypt can generate and convert many key types.
+\# Generate password-protected key
 
-### Supported key types
+tems-crypt key generate \--type chacha20 \--output secret.key \--encrypt \--ask-password
 
-  ------------- -------------------------------- -------------------------------
-  *aes-128*     Symmetric encryption             128 bits
-  *aes-256*     Symmetric encryption (default)   256 bits
-  *chacha20*    Symmetric encryption             256‑bit key
-  *x25519*      ECDH key exchange                256‑bit private
-  *ed25519*     Digital signatures               256‑bit private
-  *rsa-2048*    Legacy public key                Slow, but compatible
-  *rsa-4096*    High security RSA                Very slow
-  *kyber-768*   **Post‑quantum KEM**             Public 1184 B / Secret 2400 B
-  ------------- -------------------------------- -------------------------------
+\# Generate Ed25519 key pair
 
-### Key generation examples
+tems-crypt key generate \--type ed25519 \--output private.pem \--public public.pem \--format pem
 
-**Generate a raw AES‑256 key (no password encryption):**
+\# Generate RSA key pair
 
-tems-crypt key generate \--type aes-256 \--output aes.key \--no-encrypt
+tems-crypt key generate \--type rsa-4096 \--output rsa-private.key \--public rsa-public.key \--format pem \--encrypt \--ask-password
 
-**Generate an encrypted Ed25519 key (password protected):**
+\# Generate key from deterministic seed
 
-tems-crypt key generate \--type ed25519 \--output ed_priv.pem \--public ed_pub.pem \--format pem \--encrypt \--ask-password
+tems-crypt key generate \--type aes-256 \--output key.bin \--seed-from-password \"my secure passphrase\" \--format hex
 
-**Generate a Kyber key with restrictive Unix permissions:**
+\# Generate key with strict permissions
 
-tems-crypt key generate \--type kyber-768 \--output kyber_priv.key \--public kyber_pub.key \--permissions 600
+tems-crypt key generate \--type aes-256 \--output key.bin \--permissions 600 \--no-encrypt
 
-### Key information & conversion
+### Key Management Operations
 
-**Show metadata of a key file:**
 
-tems-crypt key info \--key-file kyber_priv.key \--verbose
+\# Display key information
 
-**Compute a key fingerprint (hash of the raw key material):**
+tems-crypt key info \--key-file key.bin \--verbose
 
-tems-crypt key fingerprint \--key-file ed_priv.pem \--algorithm blake3
+\# Generate key fingerprint
 
-**Convert between formats (raw ↔ hex ↔ base64 ↔ PEM):**
+tems-crypt key fingerprint \--key-file key.bin \--algorithm blake3
 
-tems-crypt key convert \--input aes_raw.key \--output aes_base64.txt \--from raw \--to base64
+\# Convert key format from hex to base64
 
-## 6. Compression
+tems-crypt key convert \--input key.hex \--output key.b64 \--from hex \--to base64
 
-Before encryption, you can compress data to save space. tems‑crypt offers three algorithms:
+\# Convert to PEM format
 
-  -------- ---------------- ------- --------------------------
-  *gz*     Medium           Good    Compatibility (gzip)
-  *zstd*   Very fast        Great   Modern, balanced
-  *xz*     Slow             Best    Archival, high ratio
-  *none*   No compression   --      Already compressed files
-  -------- ---------------- ------- --------------------------
+tems-crypt key convert \--input key.bin \--output key.pem \--from raw \--to pem
 
-**Example -- compress with XZ level 9 before encryption:**
+### File Information
 
-tems-crypt encrypt -i database.sql -o db.tcrypt \--compression xz \--compress-level 9 \--ask-password
 
-During decryption, decompression is automatic unless you use *\--no-decompress*.
+\# Show basic info
 
-## 7. Key Derivation Functions (KDF)
+tems-crypt info -i encrypted.tcrypt
 
-When you encrypt with a **password** (not a raw key), the password must be transformed into a strong cryptographic key. tems‑crypt uses:
+\# Show detailed info
 
--   **Argon2** (default) -- winner of the Password Hashing Competition (2015), resistant to GPU attacks.
--   **PBKDF2** -- older standard (PKCS #5), still useful for compatibility.
+tems-crypt info -i encrypted.tcrypt \--verbose
 
-**Argon2 parameters** *m=memory (KB), t=iterations, p=parallelism*:
+### Integrity Verification
 
-tems-crypt encrypt -i file.txt -o file.tcrypt \--kdf argon2 \--kdf-params \"m=19456,t=2,p=1\" \--ask-password
 
-> **History:** Argon2 was designed by crypto experts (Biryukov, Dinu, Khovratovich) and became the official KDF recommendation by IETF in 2021.
+\# Verify encrypted file integrity
 
-## 8. Inspecting Encrypted Files (the *info* command)
+tems-crypt verify -i encrypted.tcrypt \--key-file key.bin
 
-Without decrypting, you can read the metadata of a *.tcrypt* file:
+### Performance Benchmarking
 
-tems-crypt info -i secret.tcrypt \--verbose
 
-Output includes:
+\# Run default benchmarks
 
--   Algorithm used
--   Compression details
--   Original file name and size
--   Creation timestamp
--   Whether a hash is stored for integrity
+tems-crypt benchmark
 
-## 9. Verifying Integrity
+\# Test specific algorithms with custom data size
 
-If an encrypted file was stored with an integrity hash (default is BLAKE3), you can verify it without full decryption:
+tems-crypt benchmark \--algorithms aes-256-gcm,blake3 \--data-size 1048576000
 
-tems-crypt verify -i secret.tcrypt \--key-file my.key
+\# Test all algorithms
 
-If the hash matches, you will see: *✓ Integrity verified successfully*.
+tems-crypt benchmark \--algorithms aes-256-gcm,chacha20,blake3,sha256,sha3-256,sha3-512,xxh3 \--data-size 524288000
 
-This protects against accidental corruption or tampering.
+### Advanced Use Cases
 
-## 10. Performance Benchmarking
+#### Backup Automation Script
 
-Curious about how fast AES‑256‑GCM runs on your machine versus ChaCha20? Run the built‑in benchmark:
 
-tems-crypt benchmark \--algorithms aes-256-gcm,chacha20,blake3,sha256,xxh3,kyber-768 \--data-size 500000000 \# 500 MB
+#!/bin/bash
 
-The tool will output the time taken for each operation, helping you choose the right algorithm for your hardware.
+\# Encrypt backup directory with timestamp
 
-## Appendix -- Algorithm Rationale & History
+BACKUP_DIR=\"/home/user/documents\"
 
-  ------------------- ------ -------------------------------------------------------------------------
-  AES‑GCM             2007   Authenticated encryption (AEAD), hardware acceleration on x86 (AES‑NI).
-  ChaCha20‑Poly1305   2014   Constant‑time, no hardware required, used in TLS 1.3 and WireGuard.
-  Kyber‑768           2017   NIST post‑quantum standard; secure against Shor's algorithm.
-  BLAKE3              2020   Extremely fast, parallelizable, can be used as a keyed hash or PRF.
-  Argon2              2015   Memory‑hard function, resistant to ASIC/GPU cracking.
-  X25519 / Ed25519    2011   Safe elliptic curves, simpler than NIST P‑256, less risk of backdoors.
-  Zstandard           2016   LZ77 + FSE entropy coding; much faster than gzip with comparable ratio.
-  xxHash3             2019   Non‑cryptographic, but incredibly fast for checksums (up to 60 GB/s).
-  ------------------- ------ -------------------------------------------------------------------------
+TIMESTAMP=\$(date +%Y%m%d\_%H%M%S)
 
-## 11. Complete Examples
+OUTPUT=\"backup\_\${TIMESTAMP}.tcrypt\"
 
-### Daily backup script (encryption + compression + removal)
+tems-crypt encrypt -i \"\$BACKUP_DIR\" -o \"\$OUTPUT\" \\
 
-tems-crypt encrypt -i /home/user/docs -o backup-\$(date +%F).tcrypt \\
+\--recursive \\
 
-\--recursive \--compression zstd \--preserve-mode \--key-file backup.key \\
+\--compression zstd \\
 
-\--remove-original \--progress
+\--compress-level 3 \\
 
-### Share a file with a colleague using Kyber (post‑quantum)
+\--key-file /secure/backup.key \\
 
-\# Colleague sends you their kyber_public.pem
+\--preserve-mode \\
 
-tems-crypt encrypt -i report.pdf -o report.tcrypt \--kyber-hybrid \--recipient-kyber kyber_public.pem
+\--preserve-timestamps \\
 
-\# You send report.tcrypt to them.
+\--progress
 
-\# They decrypt with their kyber_secret.pem
+echo \"Backup encrypted to \$OUTPUT\"
 
-tems-crypt decrypt -i report.tcrypt -o report.pdf \--kyber-hybrid \--private-kyber kyber_secret.pem
+#### Multi-Recipient Encryption
 
-### Generate a checksum file for all logs
 
-tems-crypt hash -i /var/log/ \--recursive \--algorithm blake3 \--output logs.blake3
+\# First, generate recipient public keys
 
-### Convert a legacy PEM RSA key to raw format
+tems-crypt key generate \--type ed25519 \--output alice_private.pem \--public alice_public.pem
 
-tems-crypt key convert \--input rsa_private.pem \--output rsa_private.raw \--from pem \--to raw
+tems-crypt key generate \--type ed25519 \--output bob_private.pem \--public bob_public.pem
 
-## Final Words
+\# Encrypt for multiple recipients (see asymmetric option)
 
-tems‑crypt is designed to be **both usable and future‑proof**. You can protect your data today with classical algorithms, and tomorrow with post‑quantum Kyber --- all in a single tool. Remember to keep your private keys safe, use strong passwords, and always test your backups.
+tems-crypt encrypt -i secret.txt -o secret.tcrypt \--asymmetric x25519 \--recipient alice_public.pem \--key-file bob_public.pem
 
-For questions or contributions, visit the repository at [https://github.com/philtems/tems-crypt](https://github.com/philtems/tems-crypt/).
+#### Integrity Monitoring
 
-*Happy encrypting!*\
---- Philippe TEMESI, 2026
+
+\# Generate baseline hash database
+
+find /important/files -type f -exec tems-crypt hash -i {} -a blake3 \\; \> baseline.txt
+
+\# Later verify integrity
+
+while IFS= read -r line; do
+
+file=\$(echo \"\$line\" \| cut -d: -f1)
+
+expected=\$(echo \"\$line\" \| cut -d: -f2)
+
+tems-crypt hash -i \"\$file\" -a blake3 \--check \"\$expected\"
+
+done \< baseline.txt
+
+## Security Considerations
+
+### Password Strength
+
+-   Always use strong passwords (minimum 12 characters, mixed case, numbers, symbols)
+-   Use key files for automation; never hardcode passwords in scripts
+-   Consider using *\--ask-password* for interactive sessions
+
+### Key Protection
+
+-   Store private keys with restrictive permissions (*600* or *400*)
+-   Use *\--encrypt* with a strong password for stored keys
+-   Regular key rotation for sensitive data
+-   XOR-based key encryption is simplistic; use AEAD for production security
+
+### File Deletion
+
+-   *\--remove-original* deletes files normally (not securely wiped)
+-   Encrypted data may be recoverable from storage media
+-   Use *shred* or secure deletion tools for highly sensitive data
+
+### Metadata Leakage
+
+-   Encrypted files preserve original size information
+-   Timestamps may be preserved (disable with *\--no-preserve-timestamps*)
+-   Filenames are encrypted but output filenames are visible
+
+## File Format Specification
+
+### TCRYPT File Structure
+
+
++\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\--+
+
+\| Magic (8 bytes) \| \"TCRYPT01\"
+
++\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\--+
+
+\| Version (1 byte) \| 0x01
+
++\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\--+
+
+\| Timestamp (16) \| Creation time
+
++\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\--+
+
+\| Algorithm Len \| 4 bytes (u32)
+
++\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\--+
+
+\| Algorithm Name \| Variable
+
++\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\--+
+
+\| Salt Flag \| 1 byte (0/1)
+
++\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\--+
+
+\| Salt (32 bytes) \| If flag set
+
++\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\--+
+
+\| IV (12 bytes) \| Initialization vector
+
++\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\--+
+
+\| Auth Type \| 1 byte (0-3)
+
++\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\--+
+
+\| Compression Flag \| 1 byte (0/1)
+
++\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\--+
+
+\| Compression Data \| If flag set
+
++\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\--+
+
+\| Original Size \| 8 bytes (u64)
+
++\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\--+
+
+\| Name Flag \| 1 byte (0/1)
+
++\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\--+
+
+\| Original Name \| If flag set
+
++\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\--+
+
+\| Encrypted Data \| Remainder of file
+
++\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\-\--+
+
+## Troubleshooting
+
+### Common Errors
+
+  -------------------------- ------------------------------------ -------------------------------------
+  *Invalid magic number*     File is not a valid *.tcrypt* file   Verify file extension and integrity
+  *Authentication failed*    Incorrect password or key            Check credentials; verify key file
+  *Integrity check failed*   File corruption or tampering         Restore from backup; verify source
+  *Unsupported version*      File created with newer version      Update tems-crypt
+  *Input is a directory*     Missing *\--recursive* flag          Add *-r* or *\--recursive* option
+  -------------------------- ------------------------------------ -------------------------------------
+
+### Performance Issues
+
+**Slow encryption/decryption:**
+
+-   Use faster encryption algorithm (*chacha20* on software-only systems)
+-   Reduce compression level or disable compression
+-   Use *\--progress* to identify bottlenecks
+-   Consider using *xxh3* for integrity (non-cryptographic)
+
+**High memory usage:**
+
+-   Large directory encryption processes files sequentially
+-   Each file\'s decompressed data is held in memory
+-   For extremely large files (\>2GB), consider splitting
+
+### 
+
+### Recovery Notes
+
+-   If decryption fails, verify the key file matches the encryption method
+-   Password-protected keys require the exact same password used during generation
+-   The *.tcrypt* file contains all necessary metadata (algorithm, salt, IV)
+-   Without the correct key/password, data recovery is impossible
+
+## Version History
+
+**Version 1.0.0** (2026)
+
+-   Initial release
+-   Support for AES-256-GCM and ChaCha20-Poly1305
+-   Compression (Gzip, Zstd, XZ)
+-   Multiple hash algorithms
+-   Directory encryption/decryption
+-   Key management suite
+
+## License and Contact
+
+**Author:** Philippe TEMESI\
+**Website:** [https://www.tems.be](https://www.tems.be/)

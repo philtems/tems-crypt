@@ -5,13 +5,13 @@ use pqcrypto_kyber::kyber768::{
 use pqcrypto_traits::kem::{PublicKey as PKT, SecretKey as SKT, Ciphertext as CiphertextTrait, SharedSecret as SharedSecretTrait};
 use zeroize::{Zeroize, Zeroizing};
 
-// Constantes pour Kyber-768
+// Constants for Kyber-768
 pub const PUBLIC_KEY_BYTES: usize = 1184;
 pub const SECRET_KEY_BYTES: usize = 2400;
 pub const CIPHERTEXT_BYTES: usize = 1088;
 pub const SHARED_SECRET_BYTES: usize = 32;
 
-/// Paire de clés Kyber (post-quantique)
+/// Kyber key pair (post-quantum)
 pub struct KyberKeyPair {
     pub public_key: Zeroizing<Vec<u8>>,
     pub secret_key: Zeroizing<Vec<u8>>,
@@ -24,7 +24,7 @@ impl Drop for KyberKeyPair {
     }
 }
 
-/// Générer une paire de clés Kyber-768
+/// Generate a Kyber-768 key pair
 pub fn generate_keypair() -> Result<KyberKeyPair> {
     let (pk, sk) = kyber768::keypair();
     
@@ -34,8 +34,8 @@ pub fn generate_keypair() -> Result<KyberKeyPair> {
     })
 }
 
-/// Encapsuler un secret partagé avec la clé publique du destinataire
-/// Retourne (ciphertext, shared_secret)
+/// Encapsulate a shared secret with the recipient's public key
+/// Returns (ciphertext, shared_secret)
 pub fn encapsulate(public_key_bytes: &[u8]) -> Result<(Vec<u8>, Zeroizing<Vec<u8>>)> {
     if public_key_bytes.len() != PUBLIC_KEY_BYTES {
         return Err(Error::InvalidParams(format!(
@@ -48,7 +48,7 @@ pub fn encapsulate(public_key_bytes: &[u8]) -> Result<(Vec<u8>, Zeroizing<Vec<u8
     let public_key = PublicKey::from_bytes(public_key_bytes)
         .map_err(|e| Error::Crypto(format!("Invalid Kyber public key: {}", e)))?;
     
-    let (ciphertext, shared_secret) = kyber768::encapsulate(&public_key);
+    let (shared_secret, ciphertext) = kyber768::encapsulate(&public_key);
     
     Ok((
         ciphertext.as_bytes().to_vec(),
@@ -56,7 +56,7 @@ pub fn encapsulate(public_key_bytes: &[u8]) -> Result<(Vec<u8>, Zeroizing<Vec<u8
     ))
 }
 
-/// Décapsuler un secret partagé avec la clé privée
+/// Decapsulate a shared secret with the private key
 pub fn decapsulate(ciphertext_bytes: &[u8], secret_key_bytes: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
     if ciphertext_bytes.len() != CIPHERTEXT_BYTES {
         return Err(Error::InvalidParams(format!(
@@ -85,7 +85,7 @@ pub fn decapsulate(ciphertext_bytes: &[u8], secret_key_bytes: &[u8]) -> Result<Z
     Ok(Zeroizing::new(shared_secret.as_bytes().to_vec()))
 }
 
-/// Convertir un secret partagé en clé de chiffrement symétrique
+/// Convert a shared secret into a symmetric encryption key
 pub fn shared_secret_to_symmetric_key(shared_secret: &[u8], salt: &[u8]) -> Vec<u8> {
     use blake3;
     
@@ -97,7 +97,7 @@ pub fn shared_secret_to_symmetric_key(shared_secret: &[u8], salt: &[u8]) -> Vec<
     hasher.finalize().as_bytes().to_vec()
 }
 
-/// Sauvegarder une clé Kyber au format standardisé
+/// Save a Kyber key in the standardized format
 pub fn save_key(key_bytes: &[u8], path: &str, key_type: &str) -> Result<()> {
     use std::fs;
     use base64::engine::Engine as _;
@@ -108,7 +108,7 @@ pub fn save_key(key_bytes: &[u8], path: &str, key_type: &str) -> Result<()> {
     
     let encoded = STANDARD.encode(key_bytes);
     
-    // Formater en lignes de 64 caractères
+    // Format into lines of 64 characters
     let formatted: String = encoded
         .as_bytes()
         .chunks(64)
@@ -122,7 +122,7 @@ pub fn save_key(key_bytes: &[u8], path: &str, key_type: &str) -> Result<()> {
     Ok(())
 }
 
-/// Charger une clé Kyber au format PEM
+/// Load a Kyber key in PEM format
 pub fn load_key_from_pem(path: &str, key_type: &str) -> Result<Vec<u8>> {
     use std::fs;
     use base64::engine::Engine as _;
